@@ -1,0 +1,9 @@
+#ifndef BATTERY_ANGRY_H
+#define BATTERY_ANGRY_H
+
+//size: 7x11
+
+//genererad av lopaka.app
+static const uint8_t battery_angry[] = {0x1c,0x22,0x41,0x41,0x4f,0x7f,0x5d,0x49,0x7f,0x63,0x3e};
+
+#endif 

@@ -1,0 +1,49 @@
+#ifndef _OLED_H_
+#define _OLED_H_
+
+#include "global_variables.h"
+#include "small_car_anim.h" 
+#include "wifi_logo_image.h" 
+#include "battery_angry.h"
+#include "battery_dead.h"
+#include "battery_full.h"
+#include "battery_sad.h"
+#include "small_car_static.h"
+#include "main_screen_1.h"
+#include "main_screen_selection_animation.h"
+#include "arrow_left.h"
+#include "arrow_right.h"
+#include "optn_selection.h"
+#include "wifi_logo_sad.h"
+
+#define OLED_CS PD7
+#define OLED_DC PC2
+#define OLED_RST PC3
+#define SS PB4
+#define MOSI PB5
+#define SCK PB7
+
+#define OLED_CS_LOW() (PORTD &= ~(1 << OLED_CS))
+#define OLED_CS_HIGH() (PORTD |= (1 << OLED_CS))
+#define OLED_DC_LOW() (PORTC &= ~(1 << OLED_DC))
+#define OLED_DC_HIGH() (PORTC |= (1 << OLED_DC))
+#define OLED_RST_LOW() (PORTC &= ~(1 << OLED_RST))
+#define OLED_RST_HIGH() (PORTC |= (1 << OLED_RST))
+
+void spi_init(void);
+void spi_send(const uint8_t *arg_ptr, uint8_t arg_int);
+void oled_display_loop(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN]);
+void oled_init(u8g2_t *u8g2);
+void oled_draw_text(u8g2_t *u8g2, uint16_t x, uint8_t y, uint16_t x2, uint8_t y2, char txt[64], char txt2[64]);
+uint8_t oled_gpio_cb(u8x8_t* u8x8, uint8_t msg, uint8_t arg_int, void* arg_ptr);
+uint8_t oled_byte_cb(u8x8_t* u8x8, uint8_t msg, uint8_t arg_int, void* arg_ptr);
+void oled_draw_adc_values(u8g2_t *u8g2);
+uint8_t oled_update_home_menu(uint8_t joystick_direction, uint8_t *frame);
+void oled_draw_home_menu(u8g2_t *u8g2, uint8_t frame);
+void oled_draw_optns_screen(u8g2_t *u8g2, uint8_t joystick_direction_x, uint8_t joystick_direction_y, uint8_t *adc_debug_mode, uint8_t *top_panel_mode, uint8_t *wifi_mode);
+void oled_draw_help_screen(u8g2_t *u8g2);
+void oled_draw_race_screen(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN]);
+void oled_draw_top_panel(u8g2_t *u8g2, uint8_t adc_debug_mode, uint8_t wifi_mode);
+void oled_printf(u8g2_t *u8g2, uint8_t x, uint8_t y, const char *format, ...);
+
+#endif
