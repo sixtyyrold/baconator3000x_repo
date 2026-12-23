@@ -5,6 +5,7 @@
 
 #define MSG_BUFLEN 64
 uint32_t next_time_1s = 1000;
+uint32_t next_time_250ms = 250;
 uint8_t uart_msg_cmpl = 0;
 char uart_cmd[MSG_BUFLEN];
 char msg[MSG_BUFLEN];
@@ -31,12 +32,13 @@ uint8_t wifi_currently_connecting = 0;
 void every_1s(uint32_t current_time);
 void led_blink(void);
 void uart2_recieve_char(void);
-void wifi_connect(void);
+void wifi_connect(uint32_t current_time);
 void mqtt_callback(char* topic, byte* payload, unsigned int length);
 void connect_mqtt(void);
 void handle_uart_cmds(void);
 void handle_wifi(void);
 void wifi_turnoff(void);
+void wifi_print_every250ms(uint32_t current_time);
 
 WiFiClient espClient; //wifi-objekt.
 PubSubClient client(espClient); //skapar mqtt-klienten.
@@ -69,38 +71,40 @@ void mqtt_callback(char* topic, uint8_t* uart_str, unsigned int length) { // Kö
     }
 }
 
-void wifi_connect(void){
+void wifi_connect(uint32_t current_time){
     
     if(WiFi.getMode() != WIFI_STA){
         WiFi.mode(WIFI_STA); //aktivera wi-fi med STA-läge.
     }
 
-    if(WiFi.status() == WL_CONNECTED){ //om wi-fi redan är anslutet.
-        Serial.printf("\nWiFi anslutet. IP: %s\n", WiFi.localIP());
-        Serial2.printf("wifi_ok%c", '\0'); //skicka wifi OK (uart)
-        wifi_connect_request = 0;
-        wifi_currently_connecting = 0;
-        return;
-    }
-
-    if(wifi_currently_connecting == false && WiFi.status() != WL_CONNECTED){ //försök inte ansluta om och om igen.
+    if(wifi_currently_connecting == false && WiFi.status() != WL_CONNECTED){ //försök ansluta, bara en gång.
         WiFi.begin(wifi_ssid, wifi_pass); //anslut med ssid och lösen.
         wifi_currently_connecting = 1;
     }
 
-    if((WiFi.status() != WL_CONNECTED)){
-        delay(250);
-        Serial.printf("Ansluter till Wi-Fi.. (%s)\n", wifi_ssid);
-        Serial2.printf("wifi_nok%c", '\0'); //skicka wifi NOK (uart)
-    }else{
+    if((WiFi.status() == WL_CONNECTED)){ //anslutning lyckats.
         Serial.printf("\nWiFi anslutet. IP: %s\n", WiFi.localIP());
-        Serial2.printf("wifi_ok%c", '\0'); //skicka wifi OK (uart)
+        Serial2.printf("wifi_ok%c", '\0'); //skicka wifi_ok (uart)
         wifi_connect_request = 0;
+        wifi_currently_connecting = 0;
+    }else{//misslyckades eller ansluter fortfarande:
+            wifi_print_every250ms(current_time);
+        }
+    }
+
+void wifi_print_every250ms(uint32_t current_time){
+    if ((int32_t)(current_time - next_time_1s) >= 0){ //körs en gång per sekund.
+        next_time_1s += 250;
+        Serial.printf("Ansluter till Wi-Fi.. (%s)\n", wifi_ssid);
+        Serial2.printf("wifi_nok%c", '\0'); //skicka wifi_nok (uart)
     }
 }
 
 void wifi_turnoff(void){
-    WiFi.mode(WIFI_OFF);
+    if(WiFi.getMode() != WIFI_OFF){
+        WiFi.mode(WIFI_OFF);
+    }
+
     while (((WiFi.getMode() != WIFI_OFF ))){
         delay(250);
         Serial.println("Stänger av Wi-Fi...");
@@ -174,7 +178,7 @@ void loop(){
     if (Serial2.available()) uart2_recieve_char(); //anropas varje gång ett UART-tecken tas emot.
 }
 
-void handle_uart_cmds(void){
+void handle_uart_cmds(uint32_t current_time){
     if (uart_msg_cmpl){ //anropas om ett kommando tagits emot.
 
         if(WiFi.status() != WL_CONNECTED && wifi_connect_request == 0){//om wi-fi inte är anslutet, ignorera alla kommandon som inte är wifi_start.
@@ -185,24 +189,16 @@ void handle_uart_cmds(void){
         
         }
         else{
-            if(strcmp(uart_cmd, "wifi_stop")){
-                wifi_turnoff();
-            }
-
-            if(strcmp(uart_cmd, "wifi_start")){
-                wifi_connect();
-            }
-
+            //andra kommandon.
         }
         uart_msg_cmpl = 0;
     }
 }
 
-void handle_wifi(void){
-
+void handle_wifi(uint32_t current_time){
     if(wifi_connect_request){
         if(wifi_currently_connecting == false){
-            wifi_connect();
+            wifi_connect(current_time);
         }
     }
 }
