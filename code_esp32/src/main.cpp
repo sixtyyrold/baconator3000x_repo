@@ -18,9 +18,9 @@ const char* wifi_ssid = "notram";
 const char* wifi_pass = "dotram";
 
 //topics för läsa distansvärde från angiven bil.
-const char* topic_distance_1 = "d1";
-const char* topic_distance_2 = "d2";
-const char* topic_distance_3 = "d3";
+const char* topic_d1 = "d1";
+const char* topic_d2 = "d2";
+const char* topic_d3 = "d3";
 
 //topics för publicera joystick-värde till angiven bil.
 const char* topic_pub   = "esp32_pub"; //skickar joystick-värden.
@@ -31,6 +31,9 @@ void uart2_recieve_char(void);
 void wifi_connect(void);
 void mqtt_callback(char* topic, byte* payload, unsigned int length);
 void connect_mqtt(void);
+void handle_uart_cmds(void);
+void handle_wifi(void);
+void wifi_turnoff(void);
 
 WiFiClient espClient; //wifi-objekt.
 PubSubClient client(espClient); //skapar mqtt-klienten.
@@ -64,17 +67,31 @@ void mqtt_callback(char* topic, uint8_t* uart_str, unsigned int length) { // Kö
 }
 
 void wifi_connect(void){
-    Serial.printf("Ansluter till Wi-Fi: %s\n", ssid);
-    WiFi.mode(WIFI_STA); //aktiverar hårdvaran för wi-fi och sätter klientläge (kan ansluta till nätverk, men agerar ingen egen router).
+    if(WiFi.getMode() != WIFI_STA){
+        WiFi.mode(WIFI_STA); //aktivera wi-fi med STA-läge.
+    }
+
+    if(WiFi.status() == WL_CONNECTED) return; //om wi-fi redan är anslutet: returnera.
+
     WiFi.begin(wifi_ssid, wifi_pass); //anslut med ssid och lösen.
 
-    while (WiFi.status() != WL_CONNECTED){
+    while ((WiFi.status() != WL_CONNECTED)){
         delay(250);
-        Serial.println("Ansluter... ");
-        Serial2.printf("wifi_nok%c", '\0');
+        Serial.printf("Ansluter till Wi-Fi.. (%s)\n", wifi_ssid);
+        Serial2.printf("wifi_nok%c", '\0'); //skicka wifi NOK (uart)
     }
     Serial.printf("\nWiFi anslutet. IP: %s\n", WiFi.localIP());
-    Serial2.printf("wifi_ok%c", '\0');
+    Serial2.printf("wifi_ok%c", '\0'); //skicka wifi OK (uart)
+}
+
+void wifi_turnoff(void){
+    WiFi.mode(WIFI_OFF);
+    while (((WiFi.getMode() != WIFI_OFF ))){
+        delay(250);
+        Serial.println("Stänger av Wi-Fi...");
+    }
+    Serial.printf("Wi-Fi stängdes av.");
+    Serial2.printf("wifi_off%c", '\0');
 }
 
 void connect_mqtt(void){
@@ -88,7 +105,7 @@ void connect_mqtt(void){
 
         if (client.connect("baconator", mqtt_user, mqtt_pass)) { //försök logga in mqtt-servern.
             Serial.println(" OK!");
-            client.subscribe(topic_sub); // Börja prenumerera om anslutningen lyckats.
+            client.subscribe(topic_d1); // Börja prenumerera om anslutningen lyckats.
         }else{
             Serial.print("Felkod: ");
             Serial.println(client.state());
@@ -128,13 +145,10 @@ void setup(){
     client.setCallback(mqtt_callback);
 }
 
-void loop() {
+void loop(){
 
-
-
-
-    if (Serial2.available()){ uart2_recieve_char(); //anropas varje gång ett UART-tecken tas emot.
-
+if (Serial2.available()) uart2_recieve_char(); //anropas varje gång ett UART-tecken tas emot.
+    
     handle_uart_cmds();
 
     //görs en gång varje sekund.
@@ -146,9 +160,26 @@ void loop() {
 }
 
 void handle_uart_cmds(void){
-    if (uart_msg_cmpl){ //anropas om ett radbyte tagits emot.
-        if(strcmp(uart_cmd, "wifi_start"){
-            wifi_connect();
+    if (uart_msg_cmpl){ //anropas om ett kommando tagits emot.
+
+        if(WiFi.status() != WL_CONNECTED){//om wi-fi inte är anslutet, ignorera alla kommandon som inte är wifi_start.
+            
+            if(strcmp(uart_cmd, "wifi_start")){
+                wifi_connect();
+            }
+        
+        }
+        else{
+
+            if(strcmp(uart_cmd, "wifi_stop")){
+                wifi_turnoff();
+            }
+
+            if(strcmp(uart_cmd, "wifi_start")){
+                wifi_connect();
+            }
+
+
         }
         uart_msg_cmpl = 0;
     }
