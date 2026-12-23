@@ -111,11 +111,11 @@ int main(void){
             oled_display_loop(&u8g2, recieved_command);
         }
 
-        if (rx_msg_cmpl == 1) {
+        if (rx_msg_cmpl == 1){//kolla om nytt kommando tagits emot.
             cli(); // Pausa avbrott medan bufferten kopieras
             strcpy(recieved_command, (const char *)uart_msg_recieved); //kopiera meddelandet som tagits emot från uart till en säker sträng.
             rx_msg_cmpl = 0;
-            sei(); // Slå på avbrott igen
+            sei(); //slå på avbrott igen
         }
     }
 }

@@ -1,0 +1,34 @@
+esp32:
+
+char dist1[4] = '\0';
+char dist2[4] = '\0';
+char dist3[4] = '\0';
+
+read_topic1(dist1);
+read_topic2(dist2);
+read_topic3(dist3);
+
+if(dist1 != '\0'){
+    Serial2.printf("1%s", dist1); //skicka distans2 över uart.
+}
+
+if(dist2 != '\0'){
+    Serial2.printf("2%s", dist2); //skicka distans2 över uart.
+}
+
+if(dist3 != '\0'){
+    Serial2.printf("3%s", dist3); //skicka distans3 över uart.
+}
+
+
+void read_topic1(char dist1[4]){
+
+}
+
+void read_topic2(char dist2[4]){
+    
+}
+
+void read_topic3(char dist3[4]){
+    
+}
