@@ -4,8 +4,7 @@
 #include <avr/interrupt.h>
 #include "stdout_config.h"
 
-static int stdout_putchar(unsigned char ch, FILE *stream)
-{
+static int stdout_putchar(unsigned char ch, FILE *stream){
     if (UART_wait_for_tx_ready() == ERROR)
         return _FDEV_ERR;
     else

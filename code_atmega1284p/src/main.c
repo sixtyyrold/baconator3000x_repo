@@ -22,7 +22,7 @@ ISR(USART0_RX_vect){ //ta emot och hantera uart.
     static uint8_t i = 0;
     char ch = UDR0;
 
-    if (ch == '\n') {
+    if (ch == '\n' || ch == '\0') {
         uart_msg_recieved[i] = '\0';
         i = 0;
         rx_msg_cmpl = 1;
@@ -90,6 +90,15 @@ void buttons_init(void){
     PORTD |= (1<<JOYSTICK_BTN_2); //pd5 pullup.
 }
 
+void read_incoming_uart_cmd(char *recieved_command){
+    if(rx_msg_cmpl){
+        cli(); // Pausa avbrott medan bufferten kopieras
+        strcpy(recieved_command, (const char *)uart_msg_recieved); //kopiera meddelandet som tagits emot från uart till en säker sträng.
+        rx_msg_cmpl = 0;
+        sei(); //slå på avbrott igen
+    }
+}
+
 int main(void){
     uint32_t counter = 0;
     stdout = &mystream;
@@ -105,17 +114,11 @@ int main(void){
 
     while(1){
         
+        read_incoming_uart_cmd(recieved_command);
+
         if(adc_ready == 1){ //gör bara tunga grejer när adc är redo. ger snabb adc-respons, vilket är viktigt för systemet.
-            //skicka adc-värdet över uart till esp32, som sedan för det vidare över wi-fi.
             adc_start_conversion();
             oled_display_loop(&u8g2, recieved_command);
-        }
-
-        if (rx_msg_cmpl == 1){//kolla om nytt kommando tagits emot.
-            cli(); // Pausa avbrott medan bufferten kopieras
-            strcpy(recieved_command, (const char *)uart_msg_recieved); //kopiera meddelandet som tagits emot från uart till en säker sträng.
-            rx_msg_cmpl = 0;
-            sei(); //slå på avbrott igen
         }
     }
 }

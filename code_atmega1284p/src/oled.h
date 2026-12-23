@@ -41,7 +41,7 @@ void oled_draw_adc_values(u8g2_t *u8g2);
 uint8_t oled_update_home_menu(uint8_t joystick_direction, uint8_t *frame);
 void oled_draw_home_menu(u8g2_t *u8g2, uint8_t frame);
 void oled_draw_optns_screen(u8g2_t *u8g2, uint8_t joystick_direction_x, uint8_t joystick_direction_y, uint8_t *adc_debug_mode, uint8_t *top_panel_mode, uint8_t *wifi_mode);
-void oled_draw_help_screen(u8g2_t *u8g2);
+void oled_draw_help_screen(u8g2_t *u8g2, char *recieved_command);
 void oled_draw_race_screen(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN]);
 void oled_draw_top_panel(u8g2_t *u8g2, uint8_t adc_debug_mode, uint8_t wifi_mode);
 void oled_printf(u8g2_t *u8g2, uint8_t x, uint8_t y, const char *format, ...);

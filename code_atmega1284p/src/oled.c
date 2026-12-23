@@ -68,7 +68,7 @@ void oled_display_loop(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN]){
                 oled_draw_optns_screen(u8g2, joystick_direction_x, joystick_direction_y, &adc_debug_mode, &top_panel_mode, &wifi_mode);
                 break;
             case HELP_SCREEN:
-                oled_draw_help_screen(u8g2);
+                oled_draw_help_screen(u8g2, recieved_command);
                 break;
             default:
                 break;
@@ -81,8 +81,6 @@ void oled_display_loop(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN]){
         if(top_panel_mode == 1){
             oled_draw_top_panel(u8g2, adc_debug_mode, wifi_mode);
         }
-
-        oled_printf(u8g2, 0, 64, "sel=%u", frame);
 
         u8g2_SendBuffer(u8g2); //uppdatera displayen med nya pixlarna.
         counter = 0;
@@ -135,8 +133,14 @@ void oled_draw_optns_screen(u8g2_t *u8g2, uint8_t joystick_direction_x, uint8_t 
     u8g2_SetFont(u8g2, U8G2_MAIN_FONT);
 }
 
-void oled_draw_help_screen(u8g2_t *u8g2){
-    u8g2_DrawStrX2(u8g2, 0, 35, "Help");
+void oled_draw_help_screen(u8g2_t *u8g2, char *recieved_command){
+    static uint16_t counter = 0;
+    if(counter >= 100){
+        printf("wifi_start%c", '\0');
+        counter = 0;
+    }
+    counter++;
+    oled_printf(u8g2, 0, 30, "Esp: %s", recieved_command);
 }
 
 void oled_draw_race_screen(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN]){

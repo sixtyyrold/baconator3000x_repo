@@ -24,14 +24,13 @@ uint8_t wifi_connect_request = 0;
 uint8_t wifi_currently_connecting = 0;
 uint8_t wifi_disconnect_request = 0;
 
-
 void every_1s(uint32_t current_time);
 void led_blink(void);
-void uart2_recieve_char(void);
+void uart_recieve_char(void);
 void wifi_connect(uint32_t current_time);
 void mqtt_callback(char* topic, byte* payload, unsigned int length);
-void connect_mqtt(void);
-void handle_uart_cmds(uint32_t current_time);
+void connect_mqtt_every_1s(uint32_t current_time)
+void handle_incoming_uart_cmds(uint32_t current_time);
 void handle_wifi(uint32_t current_time);
 void wifi_shutdown(void);
 void wifi_disconnect(void);
@@ -64,7 +63,7 @@ void mqtt_callback(char* topic, uint8_t* uart_str, unsigned int length) { // Kö
         Serial2.printf("3,%s%c", str, '\0'); //skickar bil_1 distans till atmega (format: 3,255\0).
     }else{
         Serial.print("topic_invalid");
-        Serial2.print("topic_invalid");
+        Serial2.printf("topic_invalid\c", '\0');
     }
 }
 
@@ -138,20 +137,19 @@ void wifi_disconnect(void){
     Serial2.printf("wifi_dc%c", '\0');
 }
 
-void connect_mqtt(void){
+void connect_mqtt_every_1s(uint32_t current_time){
     static uint32_t next_mqtt_reconnect = 0;
 
-    uint32_t current_time = millis();
     if ((int32_t)(current_time - next_mqtt_reconnect) >= 0) { //körs var 5e sekund.
-        next_mqtt_reconnect = current_time + 5000;
+        next_mqtt_reconnect = current_time + 1000;
 
         Serial.print("Ansluter till MQTT..."); 
 
-        if (client.connect("baconator", mqtt_user, mqtt_pass)) { //försök logga in mqtt-servern.
-            Serial.println(" OK!");
-            client.subscribe(topic_d1); // Börja prenumerera om anslutningen lyckats.
+        if (client.connect("baconator", mqtt_user, mqtt_pass)) { //försök logga in till mqtt-servern.
+            Serial.println("MQTT-anslutning lyckades.");
+            client.subscribe(topic_d1); //börja prenumerera om anslutningen lyckats.
         }else{
-            Serial.print("Felkod: ");
+            Serial.println("MQTT-anslutningen mislyckad, anledning:");
             Serial.println(client.state());
         }
     }
@@ -161,11 +159,11 @@ void every_1s(uint32_t current_time){
     if ((int32_t)(current_time - next_time_1s) >= 0){ //körs en gång per sekund.
         next_time_1s += 1000;
         led_blink();
-        Serial2.printf("tjaAvr.\n"); //uart.
+        //Serial2.printf("tjaAvr.\n"); //uart.
     }
 }
 
-void uart2_recieve_char(){
+void uart_recieve_char(){
     static uint16_t i = 0;
     char ch = (char)Serial2.read();
 
@@ -188,36 +186,35 @@ void setup(){
     Serial.begin(115200); //utskrift på dator.
     Serial2.begin(38400, SERIAL_8N1, RX, TX); //uart.
 
+    WiFi.mode(WIFI_OFF);
+
     client.setServer(mqtt_server, mqtt_port);
     client.setCallback(mqtt_callback);
 }
 
-void loop(){ //allt hanteras utan blockerande loops eller delayer.
+void loop(){ //allt hanteras utan blockerande loopar eller delayer.
 
     uint32_t current_time = millis();
     
-    handle_uart_cmds(current_time);
+    handle_incoming_uart_cmds(current_time);
     handle_wifi(current_time); //hanterar connect, disconnect och reconnect av wi-fi, 
 
     every_1s(current_time); //anropas varje sekund.
-    if (Serial2.available()) uart2_recieve_char(); //anropas varje gång ett UART-tecken tas emot.
+    if (Serial2.available()) uart_recieve_char(); //anropas varje gång ett UART-tecken tas emot.
 }
 
-void handle_uart_cmds(uint32_t current_time){
-    if (uart_msg_cmpl){ //anropas om ett kommando tagits emot.
+void handle_incoming_uart_cmds(uint32_t current_time){
+    if (uart_msg_cmpl){ // om ett kommando tagits emot.
 
         if(!strcmp(uart_cmd, "wifi_start")){
-            wifi_shutdown_request = 0;
-            wifi_disconnect_request = 0;
             wifi_connect_request = 1;
-        }
-
-        if(!strcmp(uart_cmd, "wifi_stop")){
+            WiFi.setAutoReconnect(true);
+        }else if(!strcmp(uart_cmd, "wifi_shutdown")){
             wifi_shutdown_request = 1;
-        }
-
-        if(!strcmp(uart_cmd, "wifi_disconnect")){
+            WiFi.setAutoReconnect(false);
+        }else if(!strcmp(uart_cmd, "wifi_disconnect")){
             wifi_disconnect_request = 1;
+            WiFi.setAutoReconnect(false);
         }
         uart_msg_cmpl = 0;
     }
@@ -237,6 +234,4 @@ void handle_wifi(uint32_t current_time){
     {
         wifi_connect(current_time);
     }
-
-    //hantera reconnect.
 }
