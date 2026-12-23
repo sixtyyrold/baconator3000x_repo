@@ -2,6 +2,7 @@
 #include <WiFi.h>
 #include <PubSubClient.h>
 #include <strings.h>
+#include "passwords.h"
 
 #define MSG_BUFLEN 64
 uint32_t next_time_1s = 1000;
@@ -9,14 +10,6 @@ uint32_t next_time_250ms = 250;
 uint8_t uart_msg_cmpl = 0;
 char uart_cmd[MSG_BUFLEN];
 char msg[MSG_BUFLEN];
-
-const char* mqtt_server = "";
-const int   mqtt_port   = 1883;
-const char* mqtt_user   = "";
-const char* mqtt_pass   = "";
-
-const char* wifi_ssid = "notram";
-const char* wifi_pass = "dotram";
 
 //topics för läsa distansvärde från angiven bil.
 const char* topic_d1 = "d1";
@@ -106,7 +99,13 @@ void wifi_print_every_250ms(uint32_t current_time){
     }
 }
 
+//avslutar pågående anslutningsförsök, kopplar från nätverket och stänger av wi-fi-antennen.
 void wifi_shutdown(void){
+
+    wifi_connect_request = 0;
+    wifi_currently_connecting = 0;
+    wifi_shutdown_request = 0;
+    wifi_disconnect_request = 0;
 
     if(client.connected()){
         client.disconnect();
@@ -121,7 +120,13 @@ void wifi_shutdown(void){
     Serial2.printf("wifi_off%c", '\0');
 }
 
+//avslutar pågående anslutningsförsök och kopplar från nätverket. (stänger inte av antennen)
 void wifi_disconnect(void){
+
+    wifi_connect_request = 0;
+    wifi_currently_connecting = 0;
+    wifi_shutdown_request = 0;
+    wifi_disconnect_request = 0;
 
     if(client.connected()){ //mqtt.
         client.disconnect();
@@ -187,12 +192,12 @@ void setup(){
     client.setCallback(mqtt_callback);
 }
 
-void loop(){
+void loop(){ //allt hanteras utan blockerande loops eller delayer.
 
     uint32_t current_time = millis();
     
     handle_uart_cmds(current_time);
-    handle_wifi(current_time); //hanterar connect, disconnect och reconnect av wi-fi.
+    handle_wifi(current_time); //hanterar connect, disconnect och reconnect av wi-fi, 
 
     every_1s(current_time); //anropas varje sekund.
     if (Serial2.available()) uart2_recieve_char(); //anropas varje gång ett UART-tecken tas emot.
@@ -201,24 +206,18 @@ void loop(){
 void handle_uart_cmds(uint32_t current_time){
     if (uart_msg_cmpl){ //anropas om ett kommando tagits emot.
 
-        if(WiFi.status() != WL_CONNECTED && wifi_connect_request == 0){//om wi-fi inte är anslutet, ignorera alla kommandon som inte är wifi_start.
-            
-            if(strcmp(uart_cmd, "wifi_start") == 0){
-                wifi_shutdown_request = 0;
-                wifi_disconnect_request = 0;
-                wifi_connect_request = 1;
-            }
-        
+        if(!strcmp(uart_cmd, "wifi_start")){
+            wifi_shutdown_request = 0;
+            wifi_disconnect_request = 0;
+            wifi_connect_request = 1;
         }
-        else{
-            if(strcmp(uart_cmd, "wifi_stop") == 0){
-                wifi_shutdown_request = 1;
-            }
 
-            if(strcmp(uart_cmd, "wifi_disconnect") == 0){
-                wifi_disconnect_request = 1;
-            }
+        if(!strcmp(uart_cmd, "wifi_stop")){
+            wifi_shutdown_request = 1;
+        }
 
+        if(!strcmp(uart_cmd, "wifi_disconnect")){
+            wifi_disconnect_request = 1;
         }
         uart_msg_cmpl = 0;
     }
@@ -226,21 +225,18 @@ void handle_uart_cmds(uint32_t current_time){
 
 void handle_wifi(uint32_t current_time){
 
-
-    if(wifi_shutdown_request){
+    if(wifi_shutdown_request)
+    {
         wifi_shutdown();
-        wifi_connect_request = 0;
-        wifi_currently_connecting = 0;
-        wifi_shutdown_request = 0;
-    }else if(wifi_disconnect_request){
+    }
+    else if(wifi_disconnect_request)
+    {
         wifi_disconnect();
-        wifi_connect_request = 0;
-        wifi_currently_connecting = 0;
-        wifi_disconnect_request = 0;
-    }else if(wifi_connect_request){
+    }
+    else if(wifi_connect_request)
+    {
         wifi_connect(current_time);
     }
 
     //hantera reconnect.
-
 }
