@@ -32,15 +32,15 @@ void oled_init(u8g2_t *u8g2){
     u8g2_InitDisplay(u8g2); 
     u8g2_SetPowerSave(u8g2, 0); //slå på displayen
     u8g2_SetFont(u8g2, U8G2_MAIN_FONT); //sätt font.
-} 
+}
 
 //main oled display-loop: hanterar allt displayen visar.
-void oled_display_loop(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN]){
+void oled_main_display_loop(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN], uint8_t *screen_selection){
     static uint16_t counter = 0;
-    static uint8_t menu_selection = HOME_SCREEN; //menyval, hemskärm eller körläge, DRIVE_MODE
     static uint8_t frame = 0;
     static uint8_t joystick_direction_x = 0;
     static uint8_t joystick_direction_y = 0;
+    static uint8_t home_icons_animation_direction = IDLE;
 
     //options: startvärden.
     static uint8_t adc_debug_mode = ADC_NO_DEBUG;
@@ -55,11 +55,12 @@ void oled_display_loop(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN]){
 
         u8g2_ClearBuffer(u8g2); //rensa gamla pixlarna.
 
-        //sköter vilken meny som visas.
-        switch (menu_selection){
+        //sköter vilken skärm som visas.
+        switch (*screen_selection){
             case HOME_SCREEN:
-                menu_selection = oled_update_home_menu(joystick_direction_x, &frame);
-                oled_draw_home_menu(u8g2, frame);
+                handle_home_icons_animations(joystick_direction_x, &frame, screen_selection, &home_icons_animation_direction); //styr ikonerna.
+                handle_menu_selection(joystick_direction_x, &frame, &screen_selection, home_icons_animation_direction);
+                oled_draw_home_screen(u8g2, frame);
                 break;
             case RACE_SCREEN:
                 oled_draw_race_screen(u8g2, recieved_command);
@@ -75,7 +76,7 @@ void oled_display_loop(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN]){
         }
 
         //återgå till hemskärm om knapp 2 trycks.
-        if(JOYSTICK_BTN_2_PRESSED) menu_selection = HOME_SCREEN;
+        if(JOYSTICK_BTN_2_PRESSED) *screen_selection = HOME_SCREEN;
 
         //ritar upp topp-panelen, om det är aktiverat.
         if(top_panel_mode == 1){
@@ -105,6 +106,7 @@ void oled_draw_optns_screen(u8g2_t *u8g2, uint8_t joystick_direction_x, uint8_t 
     u8g2_SetFont(u8g2, U8G2_OPTNS_FONT);
     printf("%u\n", selection);
 
+    //navigerar mellan inställningarna.
     switch (selection) {
         case 0:
             u8g2_DrawXBM(u8g2, 0, 26, 128, 9, optn_selection);
@@ -134,12 +136,6 @@ void oled_draw_optns_screen(u8g2_t *u8g2, uint8_t joystick_direction_x, uint8_t 
 }
 
 void oled_draw_help_screen(u8g2_t *u8g2, char *recieved_command){
-    static uint16_t counter = 0;
-    if(counter >= 100){
-        printf("wifi_start%c", '\0');
-        counter = 0;
-    }
-    counter++;
     oled_printf(u8g2, 0, 30, "Esp: %s", recieved_command);
 }
 
@@ -162,11 +158,11 @@ void oled_draw_race_screen(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN]){
     }
 }
 
-void oled_draw_home_menu(u8g2_t *u8g2, uint8_t frame){
-    //int8_t floating_animation[16] = {0, 1, 2, 2, 3, 2, 2, 1, 0, -1, -2, -2, -3, -2, -2, -1}; //flytanimation, framtagen med ekvationen: 5 × sin( (2pi ÷ 16) × i)
+
+void oled_draw_home_screen(u8g2_t *u8g2, uint8_t frame){
 
     u8g2_DrawXBM(u8g2, 0, 43, 128, 21, main_screen_bg); //ritar bakgrunden för menyn.
-    u8g2_DrawXBM(u8g2, 31, 22, 67, 18, main_screen_selection_frames[frame]); //ritar selection-menyn.
+    u8g2_DrawXBM(u8g2, 31, 22, 67, 18, main_screen_selection_frames[frame]); //ritar ikonerna.
 
     //sköter texterna.
     if(frame <= 1){
@@ -178,46 +174,53 @@ void oled_draw_home_menu(u8g2_t *u8g2, uint8_t frame){
     }
 }
 
+//ställer in vilken skärm som visas beroende på vald ikon och knapptryck.
+void handle_menu_selection(uint8_t joystick_direction, uint8_t *frame, uint8_t *screen_selection, uint8_t animation_direction){
+
+    if(animation_direction == IDLE){
+        if(JOYSTICK_BTN_2_PRESSED){
+            if(*frame == 0){
+                *screen_selection = RACE_SCREEN;
+            }else if(*frame == 2){
+                *screen_selection = OPTNS_SCREEN;
+            }else if(*frame == 4){
+                *screen_selection = RACE_SCREEN;
+            }
+        }
+    }
+    *screen_selection = HOME_SCREEN; //stanna på hemskärm om inget menyval gjorts.
+}
+
 //sköter joystick-inputs, knapptryck för hemskärmen. returnerar menyval. (race, optns, eller help).
-uint8_t oled_update_home_menu(uint8_t joystick_direction, uint8_t *frame){
+uint8_t handle_home_icons_animations(uint8_t joystick_direction, uint8_t *frame, uint8_t *screen_selection, uint8_t *animation_direction){
     static uint8_t frame_count = 0;
-    static uint8_t slide_direction = IDLE;
     static uint8_t joystick_has_been_released = 1;
 
-    if(slide_direction == IDLE){ //kolla bara ny input om ingen animation körs.
-        slide_direction = joystick_direction;
+    if(*animation_direction == IDLE){ //kolla bara ny input om ingen animation körs.
+        *animation_direction = joystick_direction;
     }
 
-    if(slide_direction == RIGHT){ //animation: slidea ett steg höger i menyn (ett steg består av 2 frames).
+    if(*animation_direction == RIGHT){ //animation: slidea ett steg höger i menyn (ett steg består av 2 frames).
         *frame = (*frame + 1) % 6; // loopar mellan 0-5.
         frame_count++;
 
         if(frame_count >= 2){ //här har den stegat 2 frames klart.
             frame_count = 0;
-            slide_direction = IDLE;
+            *animation_direction = IDLE;
             joystick_has_been_released = 0;
         }
 
-    }else if(slide_direction == LEFT){ //animation: slidea ett steg vänster i menyn.
+    }else if(*animation_direction == LEFT){ //animation: slidea ett steg vänster i menyn.
         if(*frame == 0) *frame = 6;
         (*frame)--;
         frame_count++;
 
         if(frame_count >= 2){ //här har den stegat 2 frames klart.
             frame_count = 0;
-            slide_direction = IDLE;
+            *animation_direction = IDLE;
             joystick_has_been_released = 0;
         }
     }
-
-    //om knappen trycks ned, medan animation står stilla: returnera att ett menyval gjorts.
-    if(slide_direction == IDLE && JOYSTICK_BTN_1_PRESSED){
-        if(*frame == 0) return RACE_SCREEN;
-        if(*frame == 2) return OPTNS_SCREEN;
-        if(*frame == 4) return HELP_SCREEN;
-    }
-
-    return HOME_SCREEN;
 }
 
 

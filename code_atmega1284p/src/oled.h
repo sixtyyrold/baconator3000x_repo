@@ -1,6 +1,8 @@
 #ifndef _OLED_H_
 #define _OLED_H_
 
+#include "u8g2.h"
+#include <stdint.h>
 #include "global_variables.h"
 #include "small_car_anim.h" 
 #include "wifi_logo_image.h" 
@@ -32,18 +34,20 @@
 
 void spi_init(void);
 void spi_send(const uint8_t *arg_ptr, uint8_t arg_int);
-void oled_display_loop(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN]);
+void oled_main_display_loop(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN], uint8_t *screen_selection);
 void oled_init(u8g2_t *u8g2);
 void oled_draw_text(u8g2_t *u8g2, uint16_t x, uint8_t y, uint16_t x2, uint8_t y2, char txt[64], char txt2[64]);
 uint8_t oled_gpio_cb(u8x8_t* u8x8, uint8_t msg, uint8_t arg_int, void* arg_ptr);
 uint8_t oled_byte_cb(u8x8_t* u8x8, uint8_t msg, uint8_t arg_int, void* arg_ptr);
 void oled_draw_adc_values(u8g2_t *u8g2);
-uint8_t oled_update_home_menu(uint8_t joystick_direction, uint8_t *frame);
-void oled_draw_home_menu(u8g2_t *u8g2, uint8_t frame);
+void handle_menu_selection(uint8_t joystick_direction, uint8_t *frame, uint8_t *screen_selection, uint8_t animation_direction);
+uint8_t handle_home_icons_animations(uint8_t joystick_direction, uint8_t *frame, uint8_t *screen_selection, uint8_t *animation_direction);
+void oled_draw_home_screen(u8g2_t *u8g2, uint8_t frame);
 void oled_draw_optns_screen(u8g2_t *u8g2, uint8_t joystick_direction_x, uint8_t joystick_direction_y, uint8_t *adc_debug_mode, uint8_t *top_panel_mode, uint8_t *wifi_mode);
 void oled_draw_help_screen(u8g2_t *u8g2, char *recieved_command);
 void oled_draw_race_screen(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN]);
 void oled_draw_top_panel(u8g2_t *u8g2, uint8_t adc_debug_mode, uint8_t wifi_mode);
 void oled_printf(u8g2_t *u8g2, uint8_t x, uint8_t y, const char *format, ...);
+
 
 #endif

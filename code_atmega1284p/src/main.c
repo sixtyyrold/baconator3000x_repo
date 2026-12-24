@@ -16,7 +16,7 @@ volatile uint8_t rx_msg_cmpl = 0;
 void interrupt_init(void);
 void timer_init(void);
 void buttons_init(void);
-uint16_t handle_cmd(const char *command_str);
+uint8_t handle_incoming_uart_cmds(char *recieved_command);
 
 ISR(USART0_RX_vect){ //ta emot och hantera uart.
     static uint8_t i = 0;
@@ -61,7 +61,7 @@ ISR(ADC_vect){ //körs när adc är klar
 
 void interrupt_init(){
     ADCSRA |= (1<<ADIE); //adc-interrupt.
-    TIMSK1 |= (1<ICIE1); //timer-interrupt.
+    TIMSK1 |= (1<<ICIE1); //timer-interrupt.
     UCSR0B |= (1<<RXCIE0);
     sei();
 }
@@ -111,6 +111,7 @@ int main(void){
     buttons_init();
 
     char recieved_command[MSG_BUFLEN] = "\0";
+    uint8_t screen_selection = HOME_SCREEN;
 
     while(1){
         
@@ -118,7 +119,7 @@ int main(void){
 
         if(adc_ready == 1){ //gör bara tunga grejer när adc är redo. ger snabb adc-respons, vilket är viktigt för systemet.
             adc_start_conversion();
-            oled_display_loop(&u8g2, recieved_command);
+            oled_main_display_loop(&u8g2, recieved_command, &screen_selection);
         }
     }
 }

@@ -5,36 +5,49 @@
 #include "passwords.h"
 
 #define MSG_BUFLEN 64
+#define WIFI_CONNECTED (WiFi.status() == WL_CONNECTED)
+
+#define SUB_TOPIC_1 "car1_sub"
+#define SUB_TOPIC_2 "car2_sub"
+#define SUB_TOPIC_3 "car3_sub"
+
+#define PUB_TOPIC_1 "car1_pub"
+#define PUB_TOPIC_2 "car2_pub"
+#define PUB_TOPIC_3 "car3_pub"
+
+#define ERROR 1
+#define SUCCESS 0
+
+//topics för läsa distansvärde från angiven bil, strängar lagrad i arrays för enkelhet.
+const char sub_topic[3][32] = {SUB_TOPIC_1,SUB_TOPIC_2,SUB_TOPIC_3};
+
+//topics för publicera joystick-värde till angiven bil, strängar lagrad i arrays för enkelhet.
+const char pub_topic[3][32] = {PUB_TOPIC_1,PUB_TOPIC_2,PUB_TOPIC_3};
+
 uint32_t next_time_1s = 1000;
 uint32_t next_time_250ms = 250;
 uint8_t uart_msg_cmpl = 0;
 char uart_cmd[MSG_BUFLEN];
 char msg[MSG_BUFLEN];
 
-//topics för läsa distansvärde från angiven bil.
-const char* topic_d1 = "d1";
-const char* topic_d2 = "d2";
-const char* topic_d3 = "d3";
-
-//topics för publicera joystick-värde till angiven bil.
-const char* topic_pub   = "esp32_pub"; //skickar joystick-värden.
-
 uint8_t wifi_shutdown_request = 0;
 uint8_t wifi_connect_request = 0;
 uint8_t wifi_currently_connecting = 0;
 uint8_t wifi_disconnect_request = 0;
+uint8_t topic_selection = 1;
 
 void every_1s(uint32_t current_time);
 void led_blink(void);
 void uart_recieve_char(void);
 void wifi_connect(uint32_t current_time);
 void mqtt_callback(char* topic, byte* payload, unsigned int length);
-void connect_mqtt_every_1s(uint32_t current_time)
+void connect_mqtt_every_1s(uint32_t current_time);
 void handle_incoming_uart_cmds(uint32_t current_time);
 void handle_wifi(uint32_t current_time);
 void wifi_shutdown(void);
 void wifi_disconnect(void);
 void wifi_print_every_250ms(uint32_t current_time);
+void handle_mqtt_topic(void);
 
 WiFiClient espClient; //wifi-objekt.
 PubSubClient client(espClient); //skapar mqtt-klienten.
@@ -42,7 +55,6 @@ PubSubClient client(espClient); //skapar mqtt-klienten.
 void led_blink(void) {
     digitalWrite(LED_BUILTIN, !digitalRead(LED_BUILTIN)); //togglar.
 }
-
 
 void mqtt_callback(char* topic, uint8_t* uart_str, unsigned int length) { // Körs automatiskt när ett helt meddelande tagits emot på MQTT-topicen
     char str[4];
@@ -54,39 +66,41 @@ void mqtt_callback(char* topic, uint8_t* uart_str, unsigned int length) { // Kö
     memcpy(str, uart_str, length); //gör om uint8_t till textsträng.
     str[length] = '\0'; //noll-terminator vid sista tecknet.
 
-    //kolla vilken topic (vilken bil) meddelandet kommer från och skicka strängen över uart.
-    if(strcmp(topic, topic_d1) == 0){
-        Serial2.printf("1,%s%c", str, '\0'); //skickar bil_1 distans till atmega (format: 1,255\0).
-    }else if(strcmp(topic, topic_d2) == 0){ 
-        Serial2.printf("2,%s%c", str, '\0'); //skickar bil_1 distans till atmega (format: 2,255\0).
-    }else if(strcmp(topic, topic_d3) == 0){
-        Serial2.printf("3,%s%c", str, '\0'); //skickar bil_1 distans till atmega (format: 3,255\0).
-    }else{
+    //skriv aldrig utanför index.
+    if(topic_selection >= 3 || topic_selection < 0){
         Serial.print("topic_invalid");
         Serial2.printf("topic_invalid\c", '\0');
+        return;
+    }
+    
+    //kolla vilken topic (vilken bil) meddelandet kommer från och skicka strängen över uart.
+    if(strcmp(topic, sub_topic[0]) == 0){
+        Serial2.printf("1,%s%c", str, '\0'); //skickar bil_1 distans till atmega (format: 1,255\0).
+    }else if(strcmp(topic, sub_topic[1]) == 0){ 
+        Serial2.printf("2,%s%c", str, '\0'); //skickar bil_1 distans till atmega (format: 2,255\0).
+    }else if(strcmp(topic, sub_topic[2]) == 0){
+        Serial2.printf("3,%s%c", str, '\0'); //skickar bil_1 distans till atmega (format: 3,255\0).
     }
 }
 
 void wifi_connect(uint32_t current_time){
     
-    if((WiFi.status() == WL_CONNECTED)){ //anslutning lyckats.
-        Serial.print("\nWiFi anslutet. IP: ");
-        Serial.println(WiFi.localIP());
+    if((WIFI_CONNECTED)){ //anslutning lyckats.
+        Serial.printf("\nWiFi anslutet: ");
+        Serial.println(WiFi.SSID());
         Serial2.printf("wifi_ok%c", '\0'); //skicka wifi_ok (uart)
         wifi_connect_request = 0;
         wifi_currently_connecting = 0;
     }else{//misslyckades eller ansluter fortfarande:
 
-    if(WiFi.getMode() != WIFI_STA) WiFi.mode(WIFI_STA); //aktivera wi-fi med STA-läge.
+        if(WiFi.getMode() != WIFI_STA) WiFi.mode(WIFI_STA); //aktivera wi-fi med STA-läge.
 
-    if(!wifi_currently_connecting){ //försök ansluta, bara en gång.
-        WiFi.begin(wifi_ssid, wifi_pass); //anslut med ssid och lösen.
-        wifi_currently_connecting = 1;
-        next_time_250ms = current_time + 250;
-    }
-
-    wifi_print_every_250ms(current_time);
-
+        if(!wifi_currently_connecting){ //försök ansluta, bara en gång.
+            WiFi.begin(wifi_ssid, wifi_pass); //anslut med ssid och lösen.
+            wifi_currently_connecting = 1;
+            next_time_250ms = current_time + 250;
+        }
+        wifi_print_every_250ms(current_time);
     }
 }
 
@@ -110,7 +124,7 @@ void wifi_shutdown(void){
         client.disconnect();
     }
 
-    if(WiFi.status() == WL_CONNECTED) WiFi.disconnect(false, false);
+    if(WIFI_CONNECTED) WiFi.disconnect(false, false);
 
     if(WiFi.getMode() != WIFI_OFF){
         WiFi.mode(WIFI_OFF);
@@ -131,7 +145,7 @@ void wifi_disconnect(void){
         client.disconnect();
     }
 
-    if(WiFi.status() == WL_CONNECTED) WiFi.disconnect(false, false);
+    if(WIFI_CONNECTED) WiFi.disconnect(false, false);
 
     Serial.printf("Wi-Fi + MQTT disconnected.");
     Serial2.printf("wifi_dc%c", '\0');
@@ -145,11 +159,12 @@ void connect_mqtt_every_1s(uint32_t current_time){
 
         Serial.print("Ansluter till MQTT..."); 
 
-        if (client.connect("baconator", mqtt_user, mqtt_pass)) { //försök logga in till mqtt-servern.
-            Serial.println("MQTT-anslutning lyckades.");
-            client.subscribe(topic_d1); //börja prenumerera om anslutningen lyckats.
+        if(client.connect("baconator", mqtt_user, mqtt_pass)) { //försök logga in till mqtt-servern.
+            Serial2.printf("mqtt_ok%c", '\0');
+            Serial.println("MQTT-anslutning lyckad.");
         }else{
-            Serial.println("MQTT-anslutningen mislyckad, anledning:");
+            Serial2.printf("mqtt_nok%c", '\0');
+            Serial.print("MQTT-anslutningen misslyckad, anledning: ");
             Serial.println(client.state());
         }
     }
@@ -193,14 +208,25 @@ void setup(){
 }
 
 void loop(){ //allt hanteras utan blockerande loopar eller delayer.
-
     uint32_t current_time = millis();
     
     handle_incoming_uart_cmds(current_time);
-    handle_wifi(current_time); //hanterar connect, disconnect och reconnect av wi-fi, 
+    handle_wifi(current_time); //hanterar wi-fi connect, disconnect, auto-reconnect.-
+    
+    if(WIFI_CONNECTED){
+        connect_mqtt_every_1s(current_time); //mqtt-anslutning.
+        handle_mqtt_topic_changes(); //mqtt-topicbyte.
+    }
 
-    every_1s(current_time); //anropas varje sekund.
+    every_1s(current_time); //blinkar lysdiod varje sekund.
     if (Serial2.available()) uart_recieve_char(); //anropas varje gång ett UART-tecken tas emot.
+}
+
+void handle_mqtt_topic_changes(void){
+    if(client.connected()){
+        if(topic_selection < 0 || topic_selection >= 3) return;
+        client.subscribe(sub_topic[topic_selection]); //prenumererar på vald topic (car1,car2 eller car3).
+    }
 }
 
 void handle_incoming_uart_cmds(uint32_t current_time){
@@ -215,8 +241,67 @@ void handle_incoming_uart_cmds(uint32_t current_time){
         }else if(!strcmp(uart_cmd, "wifi_disconnect")){
             wifi_disconnect_request = 1;
             WiFi.setAutoReconnect(false);
+        }else if(!strcmp(uart_cmd, "car1")){
+            topic_selection = 0;
+        }else if(!strcmp(uart_cmd, "car2")){
+            topic_selection = 1;
+        }else if(!strcmp(uart_cmd, "car3")){
+            topic_selection = 2;
+        }else{ //kolla om giltig joystick-data kommit:
+            if(adc_data_is_valid()){
+                char four_strings[4][6];
+                split_adc_string_into_4_strings(four_strings);
+            }
         }
         uart_msg_cmpl = 0;
+    }
+}
+
+//kollar att formatet stämmer med x,y,k,t\0
+uint8_t adc_data_is_valid(void){
+
+    if(uart_cmd[0] != '0' && uart_cmd[0] != '1' && (uart_cmd[0] != '-')){
+        return 0; //första tecknet måste vara 0, 1, eller minus.
+    }
+
+    for(int i = 0; i < 16; i++){
+
+        if(uart_cmd[i] == '\0' && i < 13){
+            return 0; // ogiltigt format: '\0' kom för tidigt.
+        }
+
+        if(!isdigit(uart_cmd[i]) && uart_cmd[i] != ',' && uart_cmd[i] != '.' && uart_cmd[i] != '-' && uart_cmd[i] != '\0'){
+            return 0; // ogiltigt format: upptäckte fel tecken någonstans i strängen.
+        }
+
+        if(i == 15 && uart_cmd[i] != '\0'){
+            return 0; // ogiltigt: '\0' hittades aldrig.
+        }
+    }
+    return 1;
+}
+
+
+void split_adc_string_into_4_strings(char four_strings[4][6]){
+    uint8_t char_count = 0;
+    
+    for(uint8_t j = 0; j < 4; j++)
+    {
+        for(uint8_t i = 0; i < 6; i++)
+        {
+            if(uart_cmd[char_count] == ',' || i >= 5){
+                four_strings[j][i] = '\0';
+                char_count++;
+                break;
+            }else if(uart_cmd[char_count] == '\0'){
+                four_strings[j][i] = '\0';
+                return;
+            }
+            else{
+                four_strings[j][i] = uart_cmd[char_count];
+            }
+            char_count++;
+        }
     }
 }
 
