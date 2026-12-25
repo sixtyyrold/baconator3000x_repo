@@ -18,12 +18,15 @@ void timer_init(void);
 void buttons_init(void);
 void handle_incoming_uart_cmds(char *recieved_command);
 void handle_outgoing_uart_cmds(void);
+uint8_t distance_data_is_valid(char *recieved_command)
 
 uint8_t wifi_connect_request = 0;
 uint8_t wifi_disconnect_request = 0;
 uint8_t wifi_shutdown_request = 0;
 uint8_t send_adc_values_request = 0;
 uint8_t wifi_status = WIFI_DISCONNECTED;
+uint8_t mqtt_status = MQTT_DISCONNECTED;
+uint8_t battery_status = BATTERY_EMPTY;
 
 uint8_t uart_cmd_alrdy_sent = 0;
 
@@ -110,8 +113,55 @@ void handle_incoming_uart_cmds(char *recieved_command){
             wifi_status = WIFI_CONNECTED;
         }else if(!strcmp(recieved_command, "wifi_nok")){
             wifi_status = WIFI_DISCONNECTED;
+        }else if(!strcmp(recieved_command, "mqtt_nok")){
+            wifi_status = MQTT_DISCONNECTED;
+        }else if(!strcmp(recieved_command, "mqtt_ok")){
+            wifi_status = MQTT_CONNECTED;
+        }else if(!strcmp(recieved_command, "b_empty")){
+            battery_status = BATTERY_EMPTY;
+        }else if(!strcmp(recieved_command, "b_quarter")){
+            wifi_status = BATTERY_QUARTER;
+        }else if(!strcmp(recieved_command, "b_half")){
+            wifi_status = BATTERY_HALF;
+        }else if(!strcmp(recieved_command, "b_full")){
+            wifi_status = BATTERY_FULL;
+        }else if(!strcmp(recieved_command, "b_charging")){
+            wifi_status = BATTERY_CHARGING;
+        }else{
+
+            if(distance_data_is_valid){
+                
+            }
+
         }
     }
+}
+
+//kolla att formatet är:
+//1,255\0
+//2,255\0
+//3,255\0
+uint8_t distance_data_is_valid(char *recieved_command){
+
+    unsigned char c = recieved_command[0];
+
+    if(c != '1' && c != '2' && c != '3') return 0; //kolla att första tecknet är 1, 2, eller 3.
+
+    for(int i = 1; i < 6; i++)
+    {
+        c = recieved_command[i];
+
+        if(i == 1 && c != ',') return 0; //tecken med index 1 ska vara ett kommatecken.
+
+        if(!isdigit(c) && c != '\0' && i > 1) return 0; //ogiltigt tecken.
+
+        if(c == '\0'){
+            if(i < 3) return 0; //strängen avslutades för tidigt.
+            else return 1; //giltigt distansformat.
+        }
+
+    }
+    return 0; //för lång sträng.
 }
 
 void uart_send_cmd_once(char cmd[MSG_BUFLEN]){
@@ -125,18 +175,18 @@ void handle_outgoing_uart_cmds(void){
     if(wifi_connect_request){
         printf("wifi_connect%c", '\0');
         wifi_connect_request = 0;
-    }
-    if(wifi_disconnect_request){
+    }else if(wifi_disconnect_request){
         printf("wifi_disconnect%c", '\0');
         wifi_disconnect_request = 0;
-    }
-    if(wifi_shutdown_request){
+    }else if(wifi_shutdown_request){
         printf("wifi_shutdown%c", '\0');
         wifi_shutdown_request = 0;
     }
     if(send_adc_values_request){
-        printf("%.2f%.2f%u%u", '\0');
+        if(wifi_status == 1 && mqtt_status == 1){
+        printf("%.2f%.2f%u%u",adc_convert_to_percentage_x(),adc_convert_to_percentage_y(),JOYSTICK_BTN_1_PRESSED,adc_get_bazooka_value(), '\0');
         send_adc_values_request = 0;
+        }
     }
 }
 

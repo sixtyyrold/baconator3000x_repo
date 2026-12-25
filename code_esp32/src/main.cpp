@@ -132,6 +132,7 @@ void wifi_shutdown(void){
     }
     Serial.printf("Wi-Fi disconnected + SHUTDOWN");
     Serial2.printf("wifi_nok%c", '\0');
+    Serial2.printf("mqtt_nok%c", '\0');
 }
 
 //avslutar pågående anslutningsförsök och kopplar från nätverket. (stänger inte av antennen)
@@ -150,6 +151,7 @@ void wifi_disconnect(void){
 
     Serial.printf("Wi-Fi + MQTT disconnected.");
     Serial2.printf("wifi_nok%c", '\0');
+    Serial2.printf("mqtt_nok%c", '\0');
 }
 
 void connect_mqtt_every_1s(uint32_t current_time){
@@ -252,40 +254,52 @@ void handle_incoming_uart_cmds(uint32_t current_time){
             topic_selection = 1;
         }else if(!strcmp(uart_cmd, "car3")){
             topic_selection = 2;
-        }else{ //kolla om giltig joystick-data kommit:
-            //if(adc_data_is_valid()){
-            //    char four_strings[4][6];
-            //    split_adc_string_into_4_strings(four_strings);
-            //}
+        }else{
+            if(adc_data_is_valid() && WiFi.status() == WL_CONNECTED && client.connected() ){ //kolla om giltig joystick/tuta/tank-data kommit över uart.
+                client.publish(pub_topic[topic_selection], uart_cmd);
+            }
         }
         uart_msg_cmpl = 0;
     }
 }
 
-//kollar att formatet stämmer med x,y,k,t\0
+//kollar att formatet stämmer med x,y,k,t\0. 
+//returnerar 1 om det stämmer, 0 om formatet är ogiltigt.
 uint8_t adc_data_is_valid(void){
 
-    if(uart_cmd[0] != '0' && uart_cmd[0] != '1' && (uart_cmd[0] != '-')){
-        return 0; //första tecknet måste vara 0, 1, eller minus.
+    unsigned char c = uart_cmd[0]; 
+    uint8_t commas_count = 0;
+    
+    if(c != '0' && c != '1' && (c != '-')){
+        return 0; //ogiltigt: första tecknet ska vara 0, 1, eller minus.
     }
 
     for(int i = 0; i < 16; i++){
+        c = uart_cmd[i]; 
 
-        if(uart_cmd[i] == '\0' && i < 13){
-            return 0; // ogiltigt format: '\0' kom för tidigt.
+        if(c == '\0' && i < 13){
+            return 0; // ogiltigt: '\0' kom för tidigt.
         }
 
-        if(!isdigit(uart_cmd[i]) && uart_cmd[i] != ',' && uart_cmd[i] != '.' && uart_cmd[i] != '-' && uart_cmd[i] != '\0'){
-            return 0; // ogiltigt format: upptäckte fel tecken någonstans i strängen.
+        if(!isdigit(c) && c != ',' && c != '.' && c != '-' && c != '\0'){
+            return 0; // ogiltigt: upptäckte fel tecken någonstans i strängen.
         }
 
-        if(i == 15 && uart_cmd[i] != '\0'){
+        if(i == 15 && c != '\0'){
             return 0; // ogiltigt: '\0' hittades aldrig.
         }
-    }
-    return 1;
-}
 
+        if(c == ',') commas_count++;
+
+        if(commas_count > 3) return 0; // ogiltigt: för många kommatecken i strängen.
+
+        if(c == '\0'){
+            if(i >= 13 && i <= 15 && commas_count == 3) return 1; // korrekt: strängen har avslutats på rätt index, med rätt antal kommatecken.
+            else return 0; //ogiltigt: sträng avslutats på fel index eller för få kommatecken.
+        }
+    }
+    return 0; 
+}
 
 void split_adc_string_into_4_strings(char four_strings[4][6]){
     uint8_t char_count = 0;

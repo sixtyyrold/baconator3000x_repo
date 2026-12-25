@@ -7,6 +7,13 @@
 #define SUCCESS 0
 #define WIFI_DISCONNECTED 0
 #define WIFI_CONNECTED 1
+#define MQTT_CONNECTED 1
+#define MQTT_DISCONNECTED 0
+#define BATTERY_EMPTY 0
+#define BATTERY_QUARTER 1
+#define BATTERY_HALF 2
+#define BATTERY_FULL 3
+#define BATTERY_CHARGING 4
 #define HOME_SCREEN 0
 #define RACE_SCREEN 1
 #define OPTNS_SCREEN 2
@@ -31,6 +38,8 @@ static volatile uint32_t ms_ticks;
 extern volatile uint8_t delay_complete;
 
 extern uint8_t wifi_status;
+extern uint8_t mqtt_status;
+extern uint8_t battery_status;
 
 extern volatile char uart_msg_recieved[MSG_BUFLEN];
 extern volatile uint8_t rx_msg_cmpl;
