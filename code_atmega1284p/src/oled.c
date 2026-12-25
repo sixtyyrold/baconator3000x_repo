@@ -251,13 +251,24 @@ void oled_draw_adc_values(u8g2_t *u8g2){
     oled_printf(u8g2, 21, 7, "%d", (int16_t)(adc_convert_to_percentage_y()*100));
 }
 
+void draw_wifi_connecting_animation(u8g2_t *u8g2){
+    static uint8_t frame = 0;
+    if(frame > 3) frame = 0;
+    u8g2_DrawXBM(u8g2, 106, 0, 11, 10, wifi_animation_frames[frame]);
+    frame++;
+}
+
 void oled_draw_top_panel(u8g2_t *u8g2, uint8_t adc_debug_mode, uint8_t wifi_opttn){
     //u8g2_DrawLine(u8g2, 0, 13, 128, 13); //linje för topp-panelen.
 
     if(wifi_status == WIFI_CONNECTED){
         u8g2_DrawXBM(u8g2, 106, 0, 11, 10, wifi_logo); //rita wifi-loggan.
-    }else{
+    }else if(wifi_status == WIFI_DISCONNECTED){
         u8g2_DrawXBM(u8g2, 106, 0, 9, 11, wifi_logo_sad); //rita wifi-sad-ikonen.
+    }else if(wifi_status == WIFI_SHUTDOWN){
+        u8g2_DrawXBM(u8g2, 106, 0, 11, 11, wifi_logo_off); //rita wifi-sad-ikonen.
+    }else if(wifi_status == WIFI_CONNECTING){
+        draw_wifi_connecting_animation(u8g2);
     }
 
     u8g2_DrawXBM(u8g2, 94, 0, 7, 11, battery_full); //rita batteri

@@ -45,6 +45,7 @@ void connect_mqtt_every_1s(uint32_t current_time);
 void handle_incoming_uart_cmds(uint32_t current_time);
 void handle_wifi(uint32_t current_time);
 void wifi_shutdown(void);
+uint8_t adc_data_is_valid(void);
 void wifi_disconnect(void);
 void wifi_print_every_250ms(uint32_t current_time);
 void handle_mqtt_topic(void);
@@ -76,11 +77,11 @@ void mqtt_callback(char* topic, uint8_t* uart_str, unsigned int length) { // Kö
     
     //kolla vilken topic (vilken bil) meddelandet kommer från och skicka strängen över uart.
     if(strcmp(topic, sub_topic[0]) == 0){
-        Serial2.printf("1,%s%c", str, '\0'); //skickar bil_1 distans till atmega (format: 1,255\0).
+        Serial2.printf("0,%s%c", str, '\0'); //skickar bil_0 distans till atmega (format: 1,255\0).
     }else if(strcmp(topic, sub_topic[1]) == 0){ 
-        Serial2.printf("2,%s%c", str, '\0'); //skickar bil_1 distans till atmega (format: 2,255\0).
+        Serial2.printf("1,%s%c", str, '\0'); //skickar bil_1 distans till atmega (format: 2,255\0).
     }else if(strcmp(topic, sub_topic[2]) == 0){
-        Serial2.printf("3,%s%c", str, '\0'); //skickar bil_1 distans till atmega (format: 3,255\0).
+        Serial2.printf("2,%s%c", str, '\0'); //skickar bil_2 distans till atmega (format: 3,255\0).
     }
 }
 
@@ -109,7 +110,7 @@ void wifi_print_every_250ms(uint32_t current_time){
     if ((int32_t)(current_time - next_time_250ms) >= 0){ //körs en gång per sekund.
         next_time_250ms += 250;
         Serial.printf("Ansluter till Wi-Fi.. (%s)\n", wifi_ssid);
-        Serial2.printf("wifi_nok%c", '\0'); //skicka wifi_nok (uart)
+        Serial2.printf("wifi_connecting%c", '\0'); //skicka wifi_connecting (uart)
     }
 }
 
@@ -131,8 +132,8 @@ void wifi_shutdown(void){
         WiFi.mode(WIFI_OFF);
     }
     Serial.printf("Wi-Fi disconnected + SHUTDOWN");
-    Serial2.printf("wifi_nok%c", '\0');
-    Serial2.printf("mqtt_nok%c", '\0');
+    Serial2.printf("wifi_off%c", '\0');
+    //Serial2.printf("mqtt_nok%c", '\0');
 }
 
 //avslutar pågående anslutningsförsök och kopplar från nätverket. (stänger inte av antennen)
@@ -151,7 +152,7 @@ void wifi_disconnect(void){
 
     Serial.printf("Wi-Fi + MQTT disconnected.");
     Serial2.printf("wifi_nok%c", '\0');
-    Serial2.printf("mqtt_nok%c", '\0');
+    //Serial2.printf("mqtt_nok%c", '\0');
 }
 
 void connect_mqtt_every_1s(uint32_t current_time){
@@ -241,7 +242,6 @@ void handle_incoming_uart_cmds(uint32_t current_time){
         if(!strcmp(uart_cmd, "wifi_connect")){
             wifi_connect_request = 1;
             WiFi.setAutoReconnect(true);
-            Serial.printf("recieved: %s\n", uart_cmd);
         }else if(!strcmp(uart_cmd, "wifi_shutdown")){
             wifi_shutdown_request = 1;
             WiFi.setAutoReconnect(false);

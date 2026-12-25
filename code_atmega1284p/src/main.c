@@ -27,7 +27,7 @@ uint8_t wifi_connect_request = 0;
 uint8_t wifi_disconnect_request = 0;
 uint8_t wifi_shutdown_request = 0;
 uint8_t send_adc_values_request = 0;
-uint8_t wifi_status = WIFI_DISCONNECTED;
+uint8_t wifi_status = WIFI_SHUTDOWN;
 uint8_t mqtt_status = MQTT_DISCONNECTED;
 uint8_t battery_status = BATTERY_EMPTY;
 uint8_t car_number; // innehåller 0: bil 0, 1: bil 1, 2: bil 2, annars ogiltig.
@@ -117,6 +117,10 @@ void handle_incoming_uart_cmds(char *recieved_command){
             wifi_status = WIFI_CONNECTED;
         }else if(!strcmp(recieved_command, "wifi_nok")){
             wifi_status = WIFI_DISCONNECTED;
+        }else if(!strcmp(recieved_command, "wifi_off")){
+            wifi_status = WIFI_SHUTDOWN;
+        }else if(!strcmp(recieved_command, "wifi_connecting")){
+            wifi_status = WIFI_CONNECTING;
         }else if(!strcmp(recieved_command, "mqtt_nok")){
             mqtt_status = MQTT_DISCONNECTED;
         }else if(!strcmp(recieved_command, "mqtt_ok")){

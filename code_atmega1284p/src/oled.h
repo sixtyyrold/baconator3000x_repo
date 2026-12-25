@@ -17,6 +17,8 @@
 #include "arrow_right.h"
 #include "optn_selection.h"
 #include "wifi_logo_sad.h"
+#include "wifi_logo_off.h"
+#include "animation_wifi_logo_connecting.h"
 
 #define OLED_CS PD7
 #define OLED_DC PC2
@@ -34,6 +36,7 @@
 
 void spi_init(void);
 void spi_send(const uint8_t *arg_ptr, uint8_t arg_int);
+void draw_wifi_connecting_animation(u8g2_t *u8g2);
 void oled_main_display_loop(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN], uint8_t *screen_selection);
 void oled_init(u8g2_t *u8g2);
 void oled_draw_text(u8g2_t *u8g2, uint16_t x, uint8_t y, uint16_t x2, uint8_t y2, char txt[64], char txt2[64]);
