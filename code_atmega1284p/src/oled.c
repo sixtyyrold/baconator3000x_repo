@@ -45,7 +45,7 @@ void oled_main_display_loop(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN], uin
     //options: startvärden.
     static uint8_t adc_debug_mode = ADC_NO_DEBUG;
     static uint8_t top_panel_mode = 1;
-    static uint8_t wifi_mode = 1;
+    static uint8_t wifi_opttn = 0;
 
     if(counter >= 10) { //displayens uppdateringsfrekvens.
 
@@ -58,15 +58,16 @@ void oled_main_display_loop(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN], uin
         //sköter vilken skärm som visas.
         switch (*screen_selection){
             case HOME_SCREEN:
-                handle_home_icons_animations(joystick_direction_x, &frame, screen_selection, &home_icons_animation_direction); //styr ikonerna.
-                handle_menu_selection(joystick_direction_x, &frame, &screen_selection, home_icons_animation_direction);
-                oled_draw_home_screen(u8g2, frame);
+                handle_home_icons_animations(joystick_direction_x, &frame, &home_icons_animation_direction); //styr ikon-animationen.
+                handle_menu_selection(joystick_direction_x, &frame, screen_selection, home_icons_animation_direction); //kollar knapptryck och ställer in menyval.
+                //oled_printf(u8g2, 0, 10, "%u,%u,%u,%u", frame, JOYSTICK_BTN_1_PRESSED, *screen_selection, home_icons_animation_direction);
+                oled_draw_home_screen(u8g2, frame); //ritar ut allt på hemskärmen (exakt vad som ritas bestäms av anropen ovan.)
                 break;
             case RACE_SCREEN:
                 oled_draw_race_screen(u8g2, recieved_command);
                 break;
             case OPTNS_SCREEN:
-                oled_draw_optns_screen(u8g2, joystick_direction_x, joystick_direction_y, &adc_debug_mode, &top_panel_mode, &wifi_mode);
+                oled_draw_optns_screen(u8g2, joystick_direction_x, joystick_direction_y, &adc_debug_mode, &top_panel_mode, &wifi_opttn);
                 break;
             case HELP_SCREEN:
                 oled_draw_help_screen(u8g2, recieved_command);
@@ -80,9 +81,9 @@ void oled_main_display_loop(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN], uin
 
         //ritar upp topp-panelen, om det är aktiverat.
         if(top_panel_mode == 1){
-            oled_draw_top_panel(u8g2, adc_debug_mode, wifi_mode);
+            oled_draw_top_panel(u8g2, adc_debug_mode, wifi_opttn);
         }
-
+        oled_printf(u8g2, 0, 22, "Esp: %s", recieved_command);
         u8g2_SendBuffer(u8g2); //uppdatera displayen med nya pixlarna.
         counter = 0;
     }
@@ -107,7 +108,7 @@ void oled_draw_optns_screen(u8g2_t *u8g2, uint8_t joystick_direction_x, uint8_t 
     printf("%u\n", selection);
 
     //navigerar mellan inställningarna.
-    switch (selection) {
+    switch (selection){
         case 0:
             u8g2_DrawXBM(u8g2, 0, 26, 128, 9, optn_selection);
             if(joystick_direction_x != IDLE) *adc_debug_mode_optn = !*adc_debug_mode_optn; //toggle on/off, adc_debug.
@@ -119,7 +120,11 @@ void oled_draw_optns_screen(u8g2_t *u8g2, uint8_t joystick_direction_x, uint8_t 
         case 2: //wi-fi-inställningen markerad.
             u8g2_DrawXBM(u8g2, 0, 50, 128, 9, optn_selection);
 
-            if(joystick_direction_x != IDLE) *wifi_optn = !*wifi_optn; //toggle on/off, wi-fi.
+            if(joystick_direction_x != IDLE){ //om joystick får puls åt något håll: skicka uart-request, en gång.
+                *wifi_optn = !*wifi_optn;
+                uart_cmd_alrdy_sent = 0;
+                uart_send_cmd_once(*wifi_optn == 1 ? "wifi_connect" : "wifi_shutdown");
+            }
             break;
         default:
             break;
@@ -158,7 +163,6 @@ void oled_draw_race_screen(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN]){
     }
 }
 
-
 void oled_draw_home_screen(u8g2_t *u8g2, uint8_t frame){
 
     u8g2_DrawXBM(u8g2, 0, 43, 128, 21, main_screen_bg); //ritar bakgrunden för menyn.
@@ -177,22 +181,19 @@ void oled_draw_home_screen(u8g2_t *u8g2, uint8_t frame){
 //ställer in vilken skärm som visas beroende på vald ikon och knapptryck.
 void handle_menu_selection(uint8_t joystick_direction, uint8_t *frame, uint8_t *screen_selection, uint8_t animation_direction){
 
-    if(animation_direction == IDLE){
-        if(JOYSTICK_BTN_2_PRESSED){
-            if(*frame == 0){
-                *screen_selection = RACE_SCREEN;
-            }else if(*frame == 2){
-                *screen_selection = OPTNS_SCREEN;
-            }else if(*frame == 4){
-                *screen_selection = RACE_SCREEN;
-            }
+    if(animation_direction == IDLE && JOYSTICK_BTN_1_PRESSED){
+        if(*frame == 0){
+            *screen_selection = RACE_SCREEN;
+        }else if(*frame == 2){
+            *screen_selection = OPTNS_SCREEN;
+        }else if(*frame == 4){
+            *screen_selection = HELP_SCREEN;
         }
     }
-    *screen_selection = HOME_SCREEN; //stanna på hemskärm om inget menyval gjorts.
 }
 
 //sköter joystick-inputs, knapptryck för hemskärmen. returnerar menyval. (race, optns, eller help).
-uint8_t handle_home_icons_animations(uint8_t joystick_direction, uint8_t *frame, uint8_t *screen_selection, uint8_t *animation_direction){
+uint8_t handle_home_icons_animations(uint8_t joystick_direction, uint8_t *frame, uint8_t *animation_direction){
     static uint8_t frame_count = 0;
     static uint8_t joystick_has_been_released = 1;
 
@@ -250,13 +251,13 @@ void oled_draw_adc_values(u8g2_t *u8g2){
     oled_printf(u8g2, 21, 7, "%d", (int16_t)(adc_convert_to_percentage_y()*100));
 }
 
-void oled_draw_top_panel(u8g2_t *u8g2, uint8_t adc_debug_mode, uint8_t wifi_mode){
+void oled_draw_top_panel(u8g2_t *u8g2, uint8_t adc_debug_mode, uint8_t wifi_opttn){
     //u8g2_DrawLine(u8g2, 0, 13, 128, 13); //linje för topp-panelen.
 
-    if(wifi_mode == 1){
+    if(wifi_status == WIFI_CONNECTED){
         u8g2_DrawXBM(u8g2, 106, 0, 11, 10, wifi_logo); //rita wifi-loggan.
     }else{
-        u8g2_DrawXBM(u8g2, 106, 0, 9, 11, wifi_logo_sad); //rita wifi-loggan.
+        u8g2_DrawXBM(u8g2, 106, 0, 9, 11, wifi_logo_sad); //rita wifi-sad-ikonen.
     }
 
     u8g2_DrawXBM(u8g2, 94, 0, 7, 11, battery_full); //rita batteri

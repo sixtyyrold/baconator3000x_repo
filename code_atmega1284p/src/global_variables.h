@@ -5,6 +5,8 @@
 #define JOYSTICK_BTN_2 PD5
 #define ERROR 1
 #define SUCCESS 0
+#define WIFI_DISCONNECTED 0
+#define WIFI_CONNECTED 1
 #define HOME_SCREEN 0
 #define RACE_SCREEN 1
 #define OPTNS_SCREEN 2
@@ -28,8 +30,19 @@ extern volatile uint16_t timer_count_to;
 static volatile uint32_t ms_ticks;
 extern volatile uint8_t delay_complete;
 
+extern uint8_t wifi_status;
+
 extern volatile char uart_msg_recieved[MSG_BUFLEN];
 extern volatile uint8_t rx_msg_cmpl;
+
+extern uint8_t uart_cmd_alrdy_sent;
+
+void uart_send_cmd_once(char cmd[MSG_BUFLEN]);
+
+extern uint8_t wifi_connect_request;
+extern uint8_t wifi_disconnect_request;
+extern uint8_t wifi_shutdown_request;
+extern uint8_t send_adc_values_request;
 
 uint16_t millis(void);
 

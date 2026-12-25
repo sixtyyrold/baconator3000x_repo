@@ -69,15 +69,15 @@ void adc_init(void){
 uint8_t get_joystick_direction_x_rising_edge(void){
     static uint8_t joystick_has_been_released = 1;
 
-    if(raw_adc_value_x < 562 && raw_adc_value_x > 432){
+    if(raw_adc_value_x < 712 && raw_adc_value_x > 312){
         joystick_has_been_released = 1;
     }
 
     if(joystick_has_been_released){
-        if(raw_adc_value_x > 562){
+        if(raw_adc_value_x > 712){
             joystick_has_been_released = 0;
             return UP;
-        }else if(raw_adc_value_x < 432){
+        }else if(raw_adc_value_x < 312){
             joystick_has_been_released = 0;
             return DOWN;
         }else{

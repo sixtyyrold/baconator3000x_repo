@@ -48,6 +48,7 @@ void wifi_shutdown(void);
 void wifi_disconnect(void);
 void wifi_print_every_250ms(uint32_t current_time);
 void handle_mqtt_topic(void);
+void handle_mqtt_topic_changes(void);
 
 WiFiClient espClient; //wifi-objekt.
 PubSubClient client(espClient); //skapar mqtt-klienten.
@@ -69,7 +70,7 @@ void mqtt_callback(char* topic, uint8_t* uart_str, unsigned int length) { // Kö
     //skriv aldrig utanför index.
     if(topic_selection >= 3 || topic_selection < 0){
         Serial.print("topic_invalid");
-        Serial2.printf("topic_invalid\c", '\0');
+        Serial2.printf("topic_invalid%c", '\0');
         return;
     }
     
@@ -130,7 +131,7 @@ void wifi_shutdown(void){
         WiFi.mode(WIFI_OFF);
     }
     Serial.printf("Wi-Fi disconnected + SHUTDOWN");
-    Serial2.printf("wifi_off%c", '\0');
+    Serial2.printf("wifi_nok%c", '\0');
 }
 
 //avslutar pågående anslutningsförsök och kopplar från nätverket. (stänger inte av antennen)
@@ -148,10 +149,13 @@ void wifi_disconnect(void){
     if(WIFI_CONNECTED) WiFi.disconnect(false, false);
 
     Serial.printf("Wi-Fi + MQTT disconnected.");
-    Serial2.printf("wifi_dc%c", '\0');
+    Serial2.printf("wifi_nok%c", '\0');
 }
 
 void connect_mqtt_every_1s(uint32_t current_time){
+    
+    if(client.connected()) return; //redan ansluten, returnera.
+    
     static uint32_t next_mqtt_reconnect = 0;
 
     if ((int32_t)(current_time - next_mqtt_reconnect) >= 0) { //körs var 5e sekund.
@@ -232,9 +236,10 @@ void handle_mqtt_topic_changes(void){
 void handle_incoming_uart_cmds(uint32_t current_time){
     if (uart_msg_cmpl){ // om ett kommando tagits emot.
 
-        if(!strcmp(uart_cmd, "wifi_start")){
+        if(!strcmp(uart_cmd, "wifi_connect")){
             wifi_connect_request = 1;
             WiFi.setAutoReconnect(true);
+            Serial.printf("recieved: %s\n", uart_cmd);
         }else if(!strcmp(uart_cmd, "wifi_shutdown")){
             wifi_shutdown_request = 1;
             WiFi.setAutoReconnect(false);
@@ -248,10 +253,10 @@ void handle_incoming_uart_cmds(uint32_t current_time){
         }else if(!strcmp(uart_cmd, "car3")){
             topic_selection = 2;
         }else{ //kolla om giltig joystick-data kommit:
-            if(adc_data_is_valid()){
-                char four_strings[4][6];
-                split_adc_string_into_4_strings(four_strings);
-            }
+            //if(adc_data_is_valid()){
+            //    char four_strings[4][6];
+            //    split_adc_string_into_4_strings(four_strings);
+            //}
         }
         uart_msg_cmpl = 0;
     }
