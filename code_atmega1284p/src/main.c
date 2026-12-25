@@ -6,6 +6,8 @@
 #include "oled.h"
 #include "adc.h"
 #include "global_variables.h"
+#include <ctype.h>
+#include <stdlib.h>
 
 #define ERROR 1
 #define SUCCESS 0
@@ -18,7 +20,8 @@ void timer_init(void);
 void buttons_init(void);
 void handle_incoming_uart_cmds(char *recieved_command);
 void handle_outgoing_uart_cmds(void);
-uint8_t distance_data_is_valid(char *recieved_command)
+uint8_t distance_data_is_valid(char *recieved_command);
+void split_distance_data(char *recieved_command);
 
 uint8_t wifi_connect_request = 0;
 uint8_t wifi_disconnect_request = 0;
@@ -27,6 +30,8 @@ uint8_t send_adc_values_request = 0;
 uint8_t wifi_status = WIFI_DISCONNECTED;
 uint8_t mqtt_status = MQTT_DISCONNECTED;
 uint8_t battery_status = BATTERY_EMPTY;
+uint8_t car_number; // innehåller 0: bil 0, 1: bil 1, 2: bil 2, annars ogiltig.
+uint8_t car_distances[3]; //ska innehålla distansdata för bil 0, bil 1 och bil 2.
 
 uint8_t uart_cmd_alrdy_sent = 0;
 
@@ -67,7 +72,6 @@ ISR(ADC_vect){ //körs när adc är klar
             ADMUX = 1;
             break;
     }
-
     adc_ready = 1;
 }
 
@@ -114,38 +118,35 @@ void handle_incoming_uart_cmds(char *recieved_command){
         }else if(!strcmp(recieved_command, "wifi_nok")){
             wifi_status = WIFI_DISCONNECTED;
         }else if(!strcmp(recieved_command, "mqtt_nok")){
-            wifi_status = MQTT_DISCONNECTED;
+            mqtt_status = MQTT_DISCONNECTED;
         }else if(!strcmp(recieved_command, "mqtt_ok")){
-            wifi_status = MQTT_CONNECTED;
+            mqtt_status = MQTT_CONNECTED;
         }else if(!strcmp(recieved_command, "b_empty")){
             battery_status = BATTERY_EMPTY;
         }else if(!strcmp(recieved_command, "b_quarter")){
-            wifi_status = BATTERY_QUARTER;
+            battery_status = BATTERY_QUARTER;
         }else if(!strcmp(recieved_command, "b_half")){
-            wifi_status = BATTERY_HALF;
+            battery_status = BATTERY_HALF;
         }else if(!strcmp(recieved_command, "b_full")){
-            wifi_status = BATTERY_FULL;
+            battery_status = BATTERY_FULL;
         }else if(!strcmp(recieved_command, "b_charging")){
-            wifi_status = BATTERY_CHARGING;
+            battery_status = BATTERY_CHARGING;
         }else{
 
-            if(distance_data_is_valid){
-                
+            if(distance_data_is_valid(recieved_command)){
+                split_distance_data(recieved_command);
             }
 
         }
     }
 }
 
-//kolla att formatet är:
-//1,255\0
-//2,255\0
-//3,255\0
+//kolla att formatet är: 0,255\0 / 1,255\0 / 2,255\0
 uint8_t distance_data_is_valid(char *recieved_command){
 
     unsigned char c = recieved_command[0];
 
-    if(c != '1' && c != '2' && c != '3') return 0; //kolla att första tecknet är 1, 2, eller 3.
+    if(c != '0' && c != '1' && c != '2') return 0; //kolla att första tecknet är 1, 2, eller 3.
 
     for(int i = 1; i < 6; i++)
     {
@@ -162,6 +163,12 @@ uint8_t distance_data_is_valid(char *recieved_command){
 
     }
     return 0; //för lång sträng.
+}
+
+//gör om distansdatan (sträng) till ett bilnummer och distansvärde för denna bil. sparas i globala variabler (argumenten).
+void split_distance_data(char *recieved_command){
+    car_number = (uint8_t)(recieved_command[0] - '0'); //konverterar första tecknet till decimal och sparar i car_number.
+    car_distances[car_number] = atoi(&recieved_command[2]); //
 }
 
 void uart_send_cmd_once(char cmd[MSG_BUFLEN]){
@@ -184,7 +191,7 @@ void handle_outgoing_uart_cmds(void){
     }
     if(send_adc_values_request){
         if(wifi_status == 1 && mqtt_status == 1){
-        printf("%.2f%.2f%u%u",adc_convert_to_percentage_x(),adc_convert_to_percentage_y(),JOYSTICK_BTN_1_PRESSED,adc_get_bazooka_value(), '\0');
+        printf("%.2f%.2f%u%u%c",adc_convert_to_percentage_x(),adc_convert_to_percentage_y(),JOYSTICK_BTN_1_PRESSED,adc_get_bazooka_value(), '\0');
         send_adc_values_request = 0;
         }
     }
@@ -220,3 +227,26 @@ int main(void){
         }
     }
 }
+
+//tar inkommande distanssträng och konverterar till bilnummer och dess distansvärde.
+
+/*void split_distance_data(char *recieved_command, uint8_t car_number[3], uint8_t car_distances[4]){
+
+        *car_number = (uint8_t)(recieved_command[0] - '0'); //konverterar första tecknet till decimal och sparar i car_number.
+
+    char distance_value_buffer[4] = "0";
+
+    for(int i = 2; i < 6; i++){
+        
+        if(recieved_command[i] == '\0'){
+            distance_value_buffer[i-2] = '\0';
+            break;
+        }
+
+        if(i == 5 && recieved_command[i] != '\0') return;
+
+        distance_value_buffer[i-2] = recieved_command[i];
+
+    }
+    car_distances[*car_number] = atoi(distance_value_buffer);
+}*/

@@ -53,6 +53,9 @@ extern uint8_t wifi_disconnect_request;
 extern uint8_t wifi_shutdown_request;
 extern uint8_t send_adc_values_request;
 
+extern uint8_t car_number; // innehåller 1: bil 1, 2: bil 2, 3: bil 3, annars ogiltig.
+extern uint8_t car_distances[3]; //ska innehålla distansdata för bil 1, bil 2 och bil 3.
+
 uint16_t millis(void);
 
 #endif
