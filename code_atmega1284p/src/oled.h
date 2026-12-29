@@ -34,14 +34,20 @@
 #define OLED_RST_LOW() (PORTC &= ~(1 << OLED_RST))
 #define OLED_RST_HIGH() (PORTC |= (1 << OLED_RST))
 
+#define U8G2_MAIN_FONT u8g2_font_helvR08_tr //8 px hög.
+#define U8G2_DEBUG_FONT u8g2_font_5x7_tf //6 pixlar hög.
+#define U8G2_OPTNS_FONT u8g2_font_helvR08_tr
+//tidigare: u8g2_font_helvR08_tr
+
 void spi_init(void);
 void spi_send(const uint8_t *arg_ptr, uint8_t arg_int);
-void draw_wifi_connecting_animation(u8g2_t *u8g2);
-void oled_main_display_loop(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN], uint8_t *screen_selection);
-void oled_init(u8g2_t *u8g2);
-void oled_draw_text(u8g2_t *u8g2, uint16_t x, uint8_t y, uint16_t x2, uint8_t y2, char txt[64], char txt2[64]);
 uint8_t oled_gpio_cb(u8x8_t* u8x8, uint8_t msg, uint8_t arg_int, void* arg_ptr);
 uint8_t oled_byte_cb(u8x8_t* u8x8, uint8_t msg, uint8_t arg_int, void* arg_ptr);
+void oled_init(u8g2_t *u8g2);
+
+void oled_draw_text(u8g2_t *u8g2, uint16_t x, uint8_t y, uint16_t x2, uint8_t y2, char txt[64], char txt2[64]);
+void oled_draw_screen(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN], uint8_t *screen_selection);
+void draw_wifi_connecting_animation(u8g2_t *u8g2);
 void oled_draw_adc_values(u8g2_t *u8g2);
 void handle_menu_selection(uint8_t joystick_direction, uint8_t *frame, uint8_t *screen_selection, uint8_t animation_direction);
 uint8_t handle_home_icons_animations(uint8_t joystick_direction, uint8_t *frame, uint8_t *animation_direction);

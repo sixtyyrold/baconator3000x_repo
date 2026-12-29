@@ -14,28 +14,8 @@
 #define ERROR 1
 #define SUCCESS 0
 
-void spi_init(void){
-    DDRB |= (1<<SCK) | (1<<MOSI) | (1<<SS); // mosi, sck, SS som output. SS som output för att säkerställa att avr agerar master.
-    SPCR |= (1<<SPE) | (1<<MSTR); //aktivera spi, master, klockhastighet ck/4 för snabba oled-uppdateringar.
-    SPSR |= (1<<SPI2X); //klockhastighet ck/2 för snabba oled-uppdateringar.
-}
-
-void spi_send(const uint8_t *arg_ptr, uint8_t arg_int){
-    for (uint8_t i = 0; i < arg_int; i++) {
-        SPDR = arg_ptr[i];
-        while(!(SPSR & (1<<SPIF)));
-    }
-}
-
-void oled_init(u8g2_t *u8g2){
-    u8g2_Setup_ssd1306_128x64_noname_f(u8g2, U8G2_R0, oled_byte_cb, oled_gpio_cb);
-    u8g2_InitDisplay(u8g2); 
-    u8g2_SetPowerSave(u8g2, 0); //slå på displayen
-    u8g2_SetFont(u8g2, U8G2_MAIN_FONT); //sätt font.
-}
-
 //main oled display-loop: hanterar allt displayen visar.
-void oled_main_display_loop(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN], uint8_t *screen_selection){
+void oled_draw_screen(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN], ScreenState *screen_state){
     static uint16_t counter = 0;
     static uint8_t frame = 0;
     static uint8_t joystick_direction_x = 0;
@@ -55,30 +35,23 @@ void oled_main_display_loop(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN], uin
 
         u8g2_ClearBuffer(u8g2); //rensa gamla pixlarna.
 
-        //sköter vilken skärm som visas.
-        switch (*screen_selection){
-            case HOME_SCREEN:
-                handle_home_icons_animations(joystick_direction_x, &frame, &home_icons_animation_direction); //styr ikon-animationen.
-                handle_menu_selection(joystick_direction_x, &frame, screen_selection, home_icons_animation_direction); //kollar knapptryck och ställer in menyval.
-                //oled_printf(u8g2, 0, 10, "%u,%u,%u,%u", frame, JOYSTICK_BTN_1_PRESSED, *screen_selection, home_icons_animation_direction);
+        //ritar vald skärm.
+        switch (*screen_state){
+            case SCREEN_HOME:
                 oled_draw_home_screen(u8g2, frame); //ritar ut allt på hemskärmen (exakt vad som ritas bestäms av anropen ovan.)
                 break;
-            case RACE_SCREEN:
+            case SCREEN_RACE:
                 oled_draw_race_screen(u8g2, recieved_command);
                 break;
-            case OPTNS_SCREEN:
+            case SCREEN_OPTNS:
                 oled_draw_optns_screen(u8g2, joystick_direction_x, joystick_direction_y, &adc_debug_mode, &top_panel_mode, &wifi_opttn);
                 break;
-            case HELP_SCREEN:
+            case SCREEN_HELP:
                 oled_draw_help_screen(u8g2, recieved_command);
                 break;
             default:
                 break;
         }
-
-        //återgå till hemskärm om knapp 2 trycks.
-        if(JOYSTICK_BTN_2_PRESSED) *screen_selection = HOME_SCREEN;
-
         //ritar upp topp-panelen, om det är aktiverat.
         if(top_panel_mode == 1){
             oled_draw_top_panel(u8g2, adc_debug_mode, wifi_opttn);
@@ -105,7 +78,6 @@ void oled_draw_optns_screen(u8g2_t *u8g2, uint8_t joystick_direction_x, uint8_t 
 
     u8g2_DrawStr(u8g2, 0, 23, "Optns:");
     u8g2_SetFont(u8g2, U8G2_OPTNS_FONT);
-    printf("%u\n", selection);
 
     //navigerar mellan inställningarna.
     switch (selection){
@@ -177,53 +149,6 @@ void oled_draw_home_screen(u8g2_t *u8g2, uint8_t frame){
         u8g2_DrawStr(u8g2, 49, 51, "Optns");
     }
 }
-
-//ställer in vilken skärm som visas beroende på vald ikon och knapptryck.
-void handle_menu_selection(uint8_t joystick_direction, uint8_t *frame, uint8_t *screen_selection, uint8_t animation_direction){
-
-    if(animation_direction == IDLE && JOYSTICK_BTN_1_PRESSED){
-        if(*frame == 0){
-            *screen_selection = RACE_SCREEN;
-        }else if(*frame == 2){
-            *screen_selection = OPTNS_SCREEN;
-        }else if(*frame == 4){
-            *screen_selection = HELP_SCREEN;
-        }
-    }
-}
-
-//sköter joystick-inputs, knapptryck för hemskärmen. returnerar menyval. (race, optns, eller help).
-uint8_t handle_home_icons_animations(uint8_t joystick_direction, uint8_t *frame, uint8_t *animation_direction){
-    static uint8_t frame_count = 0;
-    static uint8_t joystick_has_been_released = 1;
-
-    if(*animation_direction == IDLE){ //kolla bara ny input om ingen animation körs.
-        *animation_direction = joystick_direction;
-    }
-
-    if(*animation_direction == RIGHT){ //animation: slidea ett steg höger i menyn (ett steg består av 2 frames).
-        *frame = (*frame + 1) % 6; // loopar mellan 0-5.
-        frame_count++;
-
-        if(frame_count >= 2){ //här har den stegat 2 frames klart.
-            frame_count = 0;
-            *animation_direction = IDLE;
-            joystick_has_been_released = 0;
-        }
-
-    }else if(*animation_direction == LEFT){ //animation: slidea ett steg vänster i menyn.
-        if(*frame == 0) *frame = 6;
-        (*frame)--;
-        frame_count++;
-
-        if(frame_count >= 2){ //här har den stegat 2 frames klart.
-            frame_count = 0;
-            *animation_direction = IDLE;
-            joystick_has_been_released = 0;
-        }
-    }
-}
-
 
 void oled_printf(u8g2_t *u8g2, uint8_t x, uint8_t y, const char *format, ...) {//formatera och printa ut sträng på displayen, på valfri position.
     char str[64]; //buffert för den formatterade texten.
@@ -338,4 +263,24 @@ uint8_t oled_byte_cb(u8x8_t* u8x8, uint8_t msg, uint8_t arg_int, void* arg_ptr) 
             return 1; 
         }
     return 1;
+}
+
+void spi_init(void){
+    DDRB |= (1<<SCK) | (1<<MOSI) | (1<<SS); // mosi, sck, SS som output. SS som output för att säkerställa att avr agerar master.
+    SPCR |= (1<<SPE) | (1<<MSTR); //aktivera spi, master, klockhastighet ck/4 för snabba oled-uppdateringar.
+    SPSR |= (1<<SPI2X); //klockhastighet ck/2 för snabba oled-uppdateringar.
+}
+
+void spi_send(const uint8_t *arg_ptr, uint8_t arg_int){
+    for (uint8_t i = 0; i < arg_int; i++) {
+        SPDR = arg_ptr[i];
+        while(!(SPSR & (1<<SPIF)));
+    }
+}
+
+void oled_init(u8g2_t *u8g2){
+    u8g2_Setup_ssd1306_128x64_noname_f(u8g2, U8G2_R0, oled_byte_cb, oled_gpio_cb);
+    u8g2_InitDisplay(u8g2); 
+    u8g2_SetPowerSave(u8g2, 0); //slå på displayen
+    u8g2_SetFont(u8g2, U8G2_MAIN_FONT); //sätt font.
 }

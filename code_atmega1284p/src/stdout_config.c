@@ -16,8 +16,8 @@ static int stdout_putchar(unsigned char ch, FILE *stream){
 void uart_init(void){
 	UCSR0A = 0;     //normal mode: baud = (fcpu / 16(UBRR + 1)) = 
 	UBRR0H = 0; UBRR0L = 12;     //baud rate: 38400. för 9600: värdet 51.
-	UCSR0B = (1<<RXEN0)|(1<<TXEN0);	     //aktivera RX och TX.
-	UCSR0C |= (1<<UCSZ00) | (1<<UCSZ01);     //8 databitar, 1 stoppbit.
+	UCSR0B = (1<<RXEN0)|(1<<TXEN0);	     //aktivera och TX.
+	UCSR0C |= (1<<UCSZ00) | (1<<UCSZ01); //8 databitar, 1 stoppbit.
 }
 
 uint8_t UART_wait_for_tx_ready(void)

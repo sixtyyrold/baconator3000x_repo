@@ -202,6 +202,7 @@ void handle_outgoing_uart_cmds(void){
 }
 
 int main(void){
+
     uint32_t counter = 0;
     stdout = &mystream;
     uart_init();
@@ -213,15 +214,19 @@ int main(void){
     buttons_init();
 
     char recieved_command[MSG_BUFLEN] = "\0";
-    uint8_t screen_selection = HOME_SCREEN;
+    ScreenState screen_state = SCREEN_HOME;
+    ScreenSelection screen_selection = RACE_SELECTED;
+    OptnSelection optn_selection = OPTN1;
 
     while(1){
         
         handle_incoming_uart_cmds(recieved_command);
 
         if(adc_ready == 1){ //gör bara tunga grejer när adc är redo. ger snabb adc-respons, vilket är viktigt för systemet.
+
             adc_start_conversion();
-            oled_main_display_loop(&u8g2, recieved_command, &screen_selection);
+
+            oled_draw_screen(&u8g2, recieved_command, &screen_selection);
 
             if(screen_selection == RACE_SCREEN){
                 send_adc_values_request = 1;

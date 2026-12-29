@@ -16,10 +16,6 @@
 #define BATTERY_HALF 2
 #define BATTERY_FULL 3
 #define BATTERY_CHARGING 4
-#define HOME_SCREEN 0
-#define RACE_SCREEN 1
-#define OPTNS_SCREEN 2
-#define HELP_SCREEN 3
 #define RIGHT 2
 #define LEFT 1
 #define IDLE 0
@@ -29,10 +25,27 @@
 #define JOYSTICK_BTN_2_PRESSED ( (PIND & (1<<JOYSTICK_BTN_2)) == 0)
 #define MSG_BUFLEN 64
 
-#define U8G2_MAIN_FONT u8g2_font_helvR08_tr //8 px hög.
-#define U8G2_DEBUG_FONT u8g2_font_5x7_tf //6 pixlar hög.
-#define U8G2_OPTNS_FONT u8g2_font_helvR08_tr
-//tidigare: u8g2_font_helvR08_tr
+//skärmtillstånden. enum, snyggare än massa defines.
+typedef enum {
+    SCREEN_HOME,
+    SCREEN_RACE,
+    SCREEN_OPTNS,
+    SCREEN_HELP
+} ScreenState;
+
+//hemskärmens menyval, vilken ikon som är vald.
+typedef enum {
+    RACE_SELECTED,
+    OPTNS_SELECTED,
+    HELP_SELECTED
+} ScreenSelection;
+
+//optns-skärmens inställningsval.
+typedef enum {
+    OPTN1_SELECTED,
+    OPTN2_SELECTED,
+    OPTN3_SELECTED
+} OptnSelection;
 
 extern volatile uint16_t timer_counter;
 extern volatile uint16_t timer_count_to;
