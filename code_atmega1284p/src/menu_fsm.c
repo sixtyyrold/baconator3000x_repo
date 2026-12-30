@@ -8,7 +8,7 @@
 
 
 //kollar efter knapptryck och ställer in skärm därefter. (ritas inte upp på display här).
-void handle_menu_selection(ScreenSelection screen_selection, ScreenState *screen_state, uint8_t animation_direction){
+void handle_menu_selection(ScreenSelection screen_selection, ScreenState *screen_state, CarSelection car_selection, uint8_t animation_direction){
 
     //vänster knapptryck
     if(JOYSTICK_BTN_1_PRESSED)
@@ -63,9 +63,11 @@ void handle_menu_selection(ScreenSelection screen_selection, ScreenState *screen
         if(*screen_state == SCREEN_HOME){
             //redan hemma.
         }
-
-        //hanterar höger knapptryck vid hemskärmen.
-        else if(*screen_state == SCREEN_RACE || *screen_state == SCREEN_OPTNS || *screen_state == SCREEN_CAR_SELECT || SCREEN_EXIT){
+        else if(*screen_state){
+            *screen_state = SCREEN_HOME;
+            car_topic_change_request[car_selection] = 1;
+        }
+        else{
             *screen_state = SCREEN_HOME;
         }
         
@@ -93,8 +95,7 @@ void handle_optns_selection(uint8_t joystick_direction_x, uint8_t joystick_direc
                 break;
             case OPTN3_SELECTED:
                 *wifi_optn = !*wifi_optn;
-                uart_cmd_alrdy_sent = 0;
-                uart_send_cmd_once(*wifi_optn == 1 ? "wifi_connect" : "wifi_shutdown");
+                *wifi_optn ? wifi_connect_request = 1 : wifi_shutdown_request;
                 break;
             default:
                 break;
@@ -142,5 +143,4 @@ void handle_car_selection(uint8_t joystick_direction_x, CarSelection *car_select
     }else if(joystick_direction_x == LEFT){
         (*car_selection = (uint8_t)(*car_selection + 2) % 3); //pga modulus 3 så blir +2 samma som att ta -1. 
     }
-
 }

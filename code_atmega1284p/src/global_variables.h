@@ -61,12 +61,18 @@ typedef enum {
     CAR3_SELECTED
 } CarSelection;
 
+extern uint8_t car_topic_change_request[3];
 extern uint8_t wifi_connect_request;
 extern uint8_t car_distances[3]; //ska innehålla distansdata för bil 0, bil 1 och bil 2.
 extern uint8_t car_online_status[3];
 extern uint8_t wifi_disconnect_request;
 extern uint8_t wifi_shutdown_request;
 extern uint8_t send_adc_values_request;
+
+extern char alert_message[64];
+extern volatile uint8_t alert_display_request;
+extern volatile uint16_t alert_milliseconds;
+extern volatile uint16_t alert_milliseconds_count_to;
 
 extern uint8_t car_number; // innehåller 1: bil 1, 2: bil 2, 3: bil 3, annars ogiltig.
 extern uint8_t car_distances[3]; //ska innehålla distansdata för bil 1, bil 2 och bil 3.

@@ -5,6 +5,7 @@
 #include "oled.h"
 #include "adc.h"
 #include "global_variables.h"
+#include <util/atomic.h>
 
 #include <stdint.h>
 #include <string.h>
@@ -25,7 +26,7 @@ void oled_draw_screen(u8g2_t *u8g2,char recieved_command[MSG_BUFLEN],ScreenState
             oled_draw_home_screen(u8g2, frame); //ritar ut allt på hemskärmen (exakt vad som ritas bestäms av anropen ovan.)
             break;
         case SCREEN_RACE:
-            oled_draw_race_screen(u8g2, recieved_command);
+            oled_draw_race_screen(u8g2, car_selection);
             break;
         case SCREEN_OPTNS:
             oled_draw_optns_screen(u8g2, optn_selection, adc_debug_mode, top_panel_mode, wifi_optn);
@@ -41,20 +42,47 @@ void oled_draw_screen(u8g2_t *u8g2,char recieved_command[MSG_BUFLEN],ScreenState
     }
     //ritar upp topp-panelen, om det är aktiverat.
     if(top_panel_mode == 1){
-        oled_draw_top_panel(u8g2, adc_debug_mode, wifi_optn);
+        oled_draw_top_panel(u8g2, adc_debug_mode, wifi_optn, car_selection);
     }
-    oled_printf(u8g2, 0, 22, "Esp: %s", recieved_command);
+    //oled_printf(u8g2, 0, 22, "Esp: %s", recieved_command);
+
+    if(alert_display_request){
+        oled_printf(u8g2, 0, 63, alert_message);
+    }
+
     u8g2_SendBuffer(u8g2); //uppdatera displayen med nya pixlarna.
 }
 
+void oled_draw_time(u8g2_t *u8g2){
+    u8g2_SetFont(u8g2, U8G2_5x7_FONT);
+    oled_printf(u8g2, 53, 7, "13:37");
+    u8g2_SetFont(u8g2, U8G2_MAIN_FONT);    
+}
+
+//ritar car-select-skärmen. ändrar ingenting. bara visar aktuell information.
 void oled_draw_car_select_screen(u8g2_t *u8g2, CarSelection car_selection){
-    const char online[7] = "ONLINE";
-    const char offline[8] = "OFFLINE";
+    u8g2_SetFont(u8g2, U8G2_5x7_FONT);
 
-    oled_printf(u8g2, 0, 32, "Car 1: %s", car_online_status[0] ? online : offline);
-    oled_printf(u8g2, 0, 42, "Car 2: %s", car_online_status[1] ? online : offline);
-    oled_printf(u8g2, 0, 52, "Car 3: %s", car_online_status[2] ? online : offline);
+    const char *online = "active";
+    const char *offline = "dead";
 
+
+    oled_printf(u8g2, 0, 20, "Car %u", car_selection);
+    oled_printf(u8g2, 12, 52, "%s", car_online_status[0] ? online : offline);
+    oled_printf(u8g2, 53, 52, "%s", car_online_status[1] ? online : offline);
+    oled_printf(u8g2, 94, 52, "%s", car_online_status[2] ? online : offline);
+
+    //rektanglar för bil-ikonerna.
+    if(car_selection == 0) u8g2_DrawXBM(u8g2, 11, 22, 24, 23, car_sel_marker);
+    if(car_selection == 1) u8g2_DrawXBM(u8g2, 52, 22, 24, 23, car_sel_marker);
+    if(car_selection == 2) u8g2_DrawXBM(u8g2, 93, 22, 24, 23, car_sel_marker);
+
+    u8g2_DrawFrame(u8g2, 13, 24, 20, 19);
+    u8g2_DrawFrame(u8g2, 54, 24, 20, 19);
+    u8g2_DrawFrame(u8g2, 95, 24, 20, 19);
+
+    oled_printf(u8g2, 90, 64, "[Save]");
+    u8g2_SetFont(u8g2, U8G2_MAIN_FONT);   
 }
 
 void oled_draw_optns_screen(u8g2_t *u8g2, OptnSelection optn_selection, uint8_t adc_debug_mode_optn, uint8_t top_panel_optn, uint8_t wifi_optn){
@@ -89,23 +117,12 @@ void oled_draw_optns_screen(u8g2_t *u8g2, OptnSelection optn_selection, uint8_t 
     u8g2_SetFont(u8g2, U8G2_MAIN_FONT);
 }
 
-void oled_draw_race_screen(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN]){
-    static uint16_t starttime = 0;
-    static uint8_t timer_running = 0;
+void oled_draw_race_screen(u8g2_t *u8g2, CarSelection car_selection){
 
-    if (recieved_command[0] != '\0' && !timer_running) {
-        starttime = millis();
-        timer_running = 1;
-    }
+        oled_printf(u8g2, 0, 22, "Avst: %u", car_distances[car_selection]);
+        oled_printf(u8g2, 0, 62, "[Horn]");
+        oled_printf(u8g2, 90, 62, "[Back]");
 
-    u8g2_DrawStr(u8g2, 0, 22, "Race");
-    u8g2_DrawStr(u8g2, 0, 32, "ESP32:");
-    u8g2_DrawStr(u8g2, 45, 30, recieved_command);
-
-    if (millis() - starttime > 400){ //om 400ms tid passerat:
-        recieved_command[0] = '\0';
-        timer_running = 0;
-    }
 }
 
 void oled_draw_home_screen(u8g2_t *u8g2, uint8_t frame){
@@ -115,13 +132,13 @@ void oled_draw_home_screen(u8g2_t *u8g2, uint8_t frame){
 
     //sköter texterna.
     if(frame >= 0 && frame <= 1){
-        u8g2_DrawStr(u8g2, 54, 51, "Race");
+        u8g2_DrawStr(u8g2, 53, 51, "Race");
     }else if(frame >= 2 && frame <= 3){
-        u8g2_DrawStr(u8g2, 54, 51, "Car sel");
-    }else if(frame >= 3 && frame <= 4){
+        u8g2_DrawStr(u8g2, 48, 51, "Car sel");
+    }else if(frame >= 4 && frame <= 5){
         u8g2_DrawStr(u8g2, 49, 51, "Optns");
     }else{
-        u8g2_DrawStr(u8g2, 49, 51, "Exit");
+        u8g2_DrawStr(u8g2, 53, 51, "Exit");
     }
 }
 
@@ -137,18 +154,33 @@ void oled_printf(u8g2_t *u8g2, uint8_t x, uint8_t y, const char *format, ...) {/
     u8g2_SetDrawColor(u8g2, 0);
     u8g2_DrawBox(u8g2, x, y-7, (5*strlen(str)), 7);
 
-    //vit text.
+    //text.
     u8g2_SetDrawColor(u8g2, 1);
-    u8g2_SetFont(u8g2, U8G2_DEBUG_FONT);
     u8g2_DrawStr(u8g2, x, y, str);
+}
 
-    u8g2_SetFont(u8g2, U8G2_MAIN_FONT);
+//printar ut en text på skärmen, med given tid. placeras ovan allt annat. för error-meddelanden osv.
+void oled_alert(uint16_t milliseconds, const char *format, ...){//formatera och printa ut sträng på displayen, på valfri position.
+    //buffert för den formatterade texten.
+
+    va_list args; //variabel för att hantera extra argument.
+    va_start(args, format); //initierar argumentlistan.
+    vsnprintf(alert_message, sizeof(alert_message), format, args); //vsnprintf: formaterar texten mha en va_list med variadiska argument.
+    va_end(args); //avslutar argumenthanteringen.
+
+    ATOMIC_BLOCK(ATOMIC_RESTORESTATE){ //startar räknaren som bestämmer hur länge meddelandet ska visas.
+        alert_milliseconds = 0;
+        alert_milliseconds_count_to = milliseconds;
+        alert_display_request = 1;
+    }
 }
 
 //om anropad: denna funktion visar adc-värdena högst upp på skärmen.
 void oled_draw_adc_values(u8g2_t *u8g2){
-    oled_printf(u8g2, 0, 7, "%d", (int16_t)(adc_convert_to_percentage_x()*100));
-    oled_printf(u8g2, 21, 7, "%d", (int16_t)(adc_convert_to_percentage_y()*100));
+    u8g2_SetFont(u8g2, U8G2_DEBUG_FONT);
+    oled_printf(u8g2, 0, 5, "%d", (int16_t)(adc_convert_to_percentage_x()*100));
+    oled_printf(u8g2, 15, 5, "%d", (int16_t)(adc_convert_to_percentage_y()*100));
+    u8g2_SetFont(u8g2, U8G2_MAIN_FONT);
 }
 
 void draw_wifi_connecting_animation(u8g2_t *u8g2){
@@ -158,8 +190,8 @@ void draw_wifi_connecting_animation(u8g2_t *u8g2){
     frame++;
 }
 
-void oled_draw_top_panel(u8g2_t *u8g2, uint8_t adc_debug_mode, uint8_t wifi_optn){
-    //u8g2_DrawLine(u8g2, 0, 13, 128, 13); //linje för topp-panelen.
+void oled_draw_top_panel(u8g2_t *u8g2, uint8_t adc_debug_mode, uint8_t wifi_optn, CarSelection car_selection){
+    //u8g2_DrawLine(u8g2, 0, 12, 128, 12); //linje för topp-panelen. (valfri)
 
     if(wifi_status == WIFI_CONNECTED){
         u8g2_DrawXBM(u8g2, 106, 0, 11, 10, wifi_logo); //rita wifi-loggan.
@@ -189,6 +221,16 @@ void oled_draw_top_panel(u8g2_t *u8g2, uint8_t adc_debug_mode, uint8_t wifi_optn
         oled_draw_adc_values(u8g2);
     }
 
+    //rita vald bil.
+    if(car_online_status[car_selection] == ONLINE){
+
+        u8g2_DrawXBM(u8g2, adc_debug_mode ? 31 : 4, 0, 12, 7, car_panel_icon[car_selection]); //rita bil-ikonen med rätt siffra.
+    }else{
+        u8g2_DrawXBM(u8g2, adc_debug_mode ? 31 : 4, 0, 12, 7, car_panel_icon[3]); //rita bil-offline ikonen.
+    }
+
+    oled_draw_time(u8g2); //rita klockan.
+
 }
 
 //oled callback
@@ -216,7 +258,6 @@ uint8_t oled_gpio_cb(u8x8_t* u8x8, uint8_t msg, uint8_t arg_int, void* arg_ptr) 
             _delay_us(10);
             break;
             default:
-            printf("gpio_cb default! msg: %d\n", msg);
         return 1;
     }
     return 1;
@@ -243,7 +284,6 @@ uint8_t oled_byte_cb(u8x8_t* u8x8, uint8_t msg, uint8_t arg_int, void* arg_ptr) 
             OLED_CS_HIGH();
             break;
             default:
-            printf("byte_cb default! msg: %d\n", msg);
             return 1; 
         }
     return 1;

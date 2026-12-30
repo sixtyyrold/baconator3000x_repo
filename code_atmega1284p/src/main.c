@@ -24,6 +24,8 @@ volatile uint32_t milliseconds = 0;
 volatile uint8_t display_update_request = 0;
 volatile uint16_t display_interval = 0;
 
+char alert_message[64] = "default_alert_msg";
+
 volatile uint8_t car1_check_status_request = 0;
 volatile uint8_t car2_check_status_request = 0;
 volatile uint8_t car3_check_status_request = 0;
@@ -43,9 +45,11 @@ uint8_t wifi_connect_request = 0;
 uint8_t wifi_disconnect_request = 0;
 uint8_t wifi_shutdown_request = 0;
 uint8_t send_adc_values_request = 0;
-uint8_t car1_topic_request = 0;
-uint8_t car2_topic_request = 0;
-uint8_t car3_topic_request = 0;
+uint8_t car_topic_change_request[3] = {0,0,0};
+
+volatile uint16_t alert_milliseconds = 0;
+volatile uint16_t alert_milliseconds_count_to = 3000;
+volatile uint8_t alert_display_request = 0;
 
 //inkommande kommandon:
 uint8_t wifi_status = WIFI_SHUTDOWN;
@@ -60,6 +64,8 @@ uint8_t uart_cmd_alrdy_sent = 0;
 ISR(USART0_RX_vect){ //ta emot och hantera uart.
     static uint8_t i = 0;
     char ch = UDR0;
+
+    if (rx_msg_cmpl) return;
 
     if (ch == '\n' || ch == '\0') {
         uart_msg_recieved[i] = '\0';
@@ -92,6 +98,12 @@ ISR(TIMER1_COMPA_vect){ //för att göra delays utan att störa annat. //anropas
 
     if(car_milliseconds_timer[2] >= 3000){ //bil3 timeout.
         car_online_status[2] = OFFLINE;
+    }
+
+    if(alert_milliseconds <= alert_milliseconds_count_to && alert_display_request){
+        alert_milliseconds++;
+    }else{
+        alert_display_request = 0;
     }
 
     car_milliseconds_timer[0]++;
@@ -130,13 +142,15 @@ void interrupt_init(){
 // returnerar nuvarande tid i millisekunder.
 // (ms_ticks är en global variabel styrd av timer1)
 //atomic block för att 32bitars-läsningen inte ska bli trasig om värdet ändras samtidigt.
-uint16_t millis(void){
+/*
+uint32_t millis(void){
     uint8_t sreg = SREG; // spara om interrupts var på eller av
     cli();
     uint32_t now = milliseconds;
     SREG = sreg; // återställ till samma läge som innan
     return now;
 }
+*/
 
 void timer_init(){
     TCCR1B = (1 << WGM12) | (1<< CS11); //ctc (clear on compare)
@@ -158,32 +172,59 @@ void handle_incoming_uart_cmds(char *recieved_command){
         rx_msg_cmpl = 0;
         sei(); //slå på avbrott igen
 
-        if(!strcmp(recieved_command, "wifi_ok")){
+        if(!strcmp(recieved_command, "wifi_ok"))
+        {
             wifi_status = WIFI_CONNECTED;
-        }else if(!strcmp(recieved_command, "wifi_nok")){
+        
+        }else if(!strcmp(recieved_command, "wifi_nok"))
+        {
             wifi_status = WIFI_DISCONNECTED;
-        }else if(!strcmp(recieved_command, "wifi_off")){
+            for(int i = 0; i < 3; i++) car_online_status[i] = OFFLINE;
+
+        }else if(!strcmp(recieved_command, "wifi_off"))
+        {
             wifi_status = WIFI_SHUTDOWN;
-        }else if(!strcmp(recieved_command, "wifi_connecting")){
+            for(int i = 0; i < 3; i++) car_online_status[i] = OFFLINE;
+
+        }else if(!strcmp(recieved_command, "wifi_connecting"))
+        {
             wifi_status = WIFI_CONNECTING;
-        }else if(!strcmp(recieved_command, "mqtt_nok")){
+        
+        }else if(!strcmp(recieved_command, "mqtt_nok"))
+        {
             mqtt_status = MQTT_DISCONNECTED;
-        }else if(!strcmp(recieved_command, "mqtt_ok")){
+            for(int i = 0; i < 3; i++) car_online_status[i] = OFFLINE;
+
+        }else if(!strcmp(recieved_command, "mqtt_ok"))
+        {
             mqtt_status = MQTT_CONNECTED;
-        }else if(!strcmp(recieved_command, "b_empty")){
+
+        }else if(!strcmp(recieved_command, "b_empty"))
+        {
             battery_status = BATTERY_EMPTY;
-        }else if(!strcmp(recieved_command, "b_quarter")){
+        
+        }else if(!strcmp(recieved_command, "b_quarter"))
+        {
             battery_status = BATTERY_QUARTER;
-        }else if(!strcmp(recieved_command, "b_half")){
+        
+        }else if(!strcmp(recieved_command, "b_half"))
+        {
             battery_status = BATTERY_HALF;
-        }else if(!strcmp(recieved_command, "b_full")){
+        
+        }else if(!strcmp(recieved_command, "b_full"))
+        {
             battery_status = BATTERY_FULL;
-        }else if(!strcmp(recieved_command, "b_charging")){
+        
+        }else if(!strcmp(recieved_command, "b_charging"))
+        {
             battery_status = BATTERY_CHARGING;
+        
         }else{
-            if(wifi_status == 1 && mqtt_status == 1){ //bryr sig bara om distansdata om wi-fi och mqtt är anslutet.
+            if(wifi_status == WIFI_CONNECTED && mqtt_status == MQTT_CONNECTED){ //bryr sig bara om distansdata om wi-fi och mqtt är anslutet.
                 if(distance_data_is_valid(recieved_command)){
                     handle_distance_data(recieved_command);
+                }else{
+                    oled_alert(2500, "unkn cmd: %s", recieved_command); //skriver ut felmeddelande i 5000 millisekunder.
                 }
             }            
         }
@@ -245,20 +286,20 @@ void handle_outgoing_uart_cmds(void){
     }else if(wifi_shutdown_request){
         printf("wifi_shutdown%c", '\0');
         wifi_shutdown_request = 0;
-    }else if(car1_topic_request){
+    }else if(car_topic_change_request[0] == 1){
         printf("car_1%c", '\0');
-        car1_topic_request = 0;
-    }else if(car2_topic_request){
+        car_topic_change_request[0] = 0;
+    }else if(car_topic_change_request[1] == 1){
         printf("car_2%c", '\0');
-        car2_topic_request = 0;
-    }else if(car3_topic_request){
+        car_topic_change_request[1] = 0;
+    }else if(car_topic_change_request[2] == 1){
         printf("car_3%c", '\0');
-        car3_topic_request = 0;
+        car_topic_change_request[2] = 0;
     }else if(send_adc_values_request)
     {
         if(wifi_status == 1 && mqtt_status == 1){ //format: 1.00,-1.00,1,0\0
-        printf("%.2f%.2f%u%u%c",adc_convert_to_percentage_x(),adc_convert_to_percentage_y(),JOYSTICK_BTN_1_PRESSED,adc_get_bazooka_value(), '\0');
-        send_adc_values_request = 0; //vilken bil som tar emot meddelandet bestäms av esp32. men vilken bil som valts väljs av avr genom menyn.
+            printf("%.2f,%.2f,%u,%u%c",adc_convert_to_percentage_x(),adc_convert_to_percentage_y(),JOYSTICK_BTN_1_PRESSED,adc_get_bazooka_value(), '\0');
+            send_adc_values_request = 0; //vilken bil som tar emot meddelandet bestäms av esp32. men vilken bil som valts väljs av avr genom menyn.
         }
     }
 }
@@ -318,12 +359,13 @@ int main(void){
             }
             
             //knapptryck som styr menyval.
-            handle_menu_selection(screen_selection, &screen_state, animation_dir);
+            handle_menu_selection(screen_selection, &screen_state, car_selection, animation_dir);
             
             //vad skärmen ska göra vid nuvarande tillstånd.
             switch(screen_state)
             {
                 case SCREEN_HOME:
+                    send_adc_values_request = 0;
                     if(display_update_request_copy){ //måste anropas samma frekvens som displayen.
                         handle_home_icons_animations(&joystick_input_x_buffer, &screen_selection, &home_frame, &animation_dir);
                     }
