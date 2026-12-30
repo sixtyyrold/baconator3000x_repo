@@ -49,7 +49,7 @@ float adc_convert_to_percentage_y(void){
 }
 
 //returnerar 0 för att bazooka ska stå still, 1 för att svänga vänster, 2 för att svänga höger.
-uint8_t adc_get_bazooka_value(void) {
+uint8_t adc_get_bazooka_value(void){
     if(raw_adc_value_bazooka < 412){
         return 1;
     }else if(raw_adc_value_bazooka > 612){
@@ -69,15 +69,15 @@ void adc_init(void){
 uint8_t get_joystick_direction_x_rising_edge(void){
     static uint8_t joystick_has_been_released = 1;
 
-    if(raw_adc_value_x < 712 && raw_adc_value_x > 312){
+    if(raw_adc_value_x < 562 && raw_adc_value_x > 452){
         joystick_has_been_released = 1;
     }
 
     if(joystick_has_been_released){
-        if(raw_adc_value_x > 712){
+        if(raw_adc_value_x > 562){
             joystick_has_been_released = 0;
             return UP;
-        }else if(raw_adc_value_x < 312){
+        }else if(raw_adc_value_x < 452){
             joystick_has_been_released = 0;
             return DOWN;
         }else{
@@ -91,15 +91,15 @@ uint8_t get_joystick_direction_x_rising_edge(void){
 uint8_t get_joystick_direction_y_rising_edge(void){
     static uint8_t joystick_has_been_released = 1;
 
-    if(raw_adc_value_y < 825 && raw_adc_value_y > 175){
+    if(raw_adc_value_y < 652 && raw_adc_value_y > 352){
         joystick_has_been_released = 1;
     }
 
     if(joystick_has_been_released){
-        if(raw_adc_value_y > 825){
+        if(raw_adc_value_y > 662){
             joystick_has_been_released = 0;
             return DOWN;
-        }else if(raw_adc_value_y < 175){
+        }else if(raw_adc_value_y < 362){
             joystick_has_been_released = 0;
             return UP;
         }else{
@@ -111,5 +111,5 @@ uint8_t get_joystick_direction_y_rising_edge(void){
 
 void adc_start_conversion(void){
     adc_ready = 0;
-	ADCSRA |= (1 << ADSC); //starta läsning.
+	ADCSRA |= (1 << ADSC); //starta ny läsning.
 }

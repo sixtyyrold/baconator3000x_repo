@@ -15,105 +15,78 @@
 #define SUCCESS 0
 
 //main oled display-loop: hanterar allt displayen visar.
-void oled_draw_screen(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN], ScreenState *screen_state){
-    static uint16_t counter = 0;
-    static uint8_t frame = 0;
-    static uint8_t joystick_direction_x = 0;
-    static uint8_t joystick_direction_y = 0;
-    static uint8_t home_icons_animation_direction = IDLE;
+void oled_draw_screen(u8g2_t *u8g2,char recieved_command[MSG_BUFLEN],ScreenState screen_state, OptnSelection optn_selection, CarSelection car_selection, uint8_t frame,uint8_t adc_debug_mode,uint8_t top_panel_mode,uint8_t wifi_optn){
 
-    //options: startvärden.
-    static uint8_t adc_debug_mode = ADC_NO_DEBUG;
-    static uint8_t top_panel_mode = 1;
-    static uint8_t wifi_opttn = 0;
+    u8g2_ClearBuffer(u8g2); //rensa gamla pixlarna.
 
-    if(counter >= 10) { //displayens uppdateringsfrekvens.
-
-        joystick_direction_x = get_joystick_direction_x_rising_edge();
-        joystick_direction_y = get_joystick_direction_y_rising_edge();
-        
-
-        u8g2_ClearBuffer(u8g2); //rensa gamla pixlarna.
-
-        //ritar vald skärm.
-        switch (*screen_state){
-            case SCREEN_HOME:
-                oled_draw_home_screen(u8g2, frame); //ritar ut allt på hemskärmen (exakt vad som ritas bestäms av anropen ovan.)
-                break;
-            case SCREEN_RACE:
-                oled_draw_race_screen(u8g2, recieved_command);
-                break;
-            case SCREEN_OPTNS:
-                oled_draw_optns_screen(u8g2, joystick_direction_x, joystick_direction_y, &adc_debug_mode, &top_panel_mode, &wifi_opttn);
-                break;
-            case SCREEN_HELP:
-                oled_draw_help_screen(u8g2, recieved_command);
-                break;
-            default:
-                break;
-        }
-        //ritar upp topp-panelen, om det är aktiverat.
-        if(top_panel_mode == 1){
-            oled_draw_top_panel(u8g2, adc_debug_mode, wifi_opttn);
-        }
-        oled_printf(u8g2, 0, 22, "Esp: %s", recieved_command);
-        u8g2_SendBuffer(u8g2); //uppdatera displayen med nya pixlarna.
-        counter = 0;
+    //ritar vald skärm.
+    switch (screen_state){
+        case SCREEN_HOME:
+            oled_draw_home_screen(u8g2, frame); //ritar ut allt på hemskärmen (exakt vad som ritas bestäms av anropen ovan.)
+            break;
+        case SCREEN_RACE:
+            oled_draw_race_screen(u8g2, recieved_command);
+            break;
+        case SCREEN_OPTNS:
+            oled_draw_optns_screen(u8g2, optn_selection, adc_debug_mode, top_panel_mode, wifi_optn);
+            break;
+        case SCREEN_CAR_SELECT:
+            oled_draw_car_select_screen(u8g2, car_selection);
+            break;
+        case SCREEN_EXIT:
+            //exit!
+            break;
+        default:
+            break;
     }
-    counter++;
+    //ritar upp topp-panelen, om det är aktiverat.
+    if(top_panel_mode == 1){
+        oled_draw_top_panel(u8g2, adc_debug_mode, wifi_optn);
+    }
+    oled_printf(u8g2, 0, 22, "Esp: %s", recieved_command);
+    u8g2_SendBuffer(u8g2); //uppdatera displayen med nya pixlarna.
 }
 
-void oled_draw_optns_screen(u8g2_t *u8g2, uint8_t joystick_direction_x, uint8_t joystick_direction_y, uint8_t *adc_debug_mode_optn, uint8_t *top_panel_optn, uint8_t *wifi_optn){
-    static uint8_t selection = 0;
-    char on[3] = "ON";
-    char off[4] = "OFF";
+void oled_draw_car_select_screen(u8g2_t *u8g2, CarSelection car_selection){
+    const char online[7] = "ONLINE";
+    const char offline[8] = "OFFLINE";
 
-    if(joystick_direction_y == DOWN){
-        if(selection < 2) selection++;
-    }
+    oled_printf(u8g2, 0, 32, "Car 1: %s", car_online_status[0] ? online : offline);
+    oled_printf(u8g2, 0, 42, "Car 2: %s", car_online_status[1] ? online : offline);
+    oled_printf(u8g2, 0, 52, "Car 3: %s", car_online_status[2] ? online : offline);
 
-    if(joystick_direction_y == UP){
-        if(selection > 0) selection--;
-    }
+}
+
+void oled_draw_optns_screen(u8g2_t *u8g2, OptnSelection optn_selection, uint8_t adc_debug_mode_optn, uint8_t top_panel_optn, uint8_t wifi_optn){
+    const char on[3] = "ON";
+    const char off[4] = "OFF";
 
     u8g2_DrawStr(u8g2, 0, 23, "Optns:");
     u8g2_SetFont(u8g2, U8G2_OPTNS_FONT);
 
-    //navigerar mellan inställningarna.
-    switch (selection){
-        case 0:
-            u8g2_DrawXBM(u8g2, 0, 26, 128, 9, optn_selection);
-            if(joystick_direction_x != IDLE) *adc_debug_mode_optn = !*adc_debug_mode_optn; //toggle on/off, adc_debug.
+    //ritar markeringen för vald rad
+    switch (optn_selection){
+        case OPTN1_SELECTED:
+            u8g2_DrawXBM(u8g2, 0, 26, 128, 9, optn_selection_bitmap);
             break;
-        case 1:
-            u8g2_DrawXBM(u8g2, 0, 38, 128, 9, optn_selection);
-            if(joystick_direction_x != IDLE) *top_panel_optn = !*top_panel_optn; //toggle on/off, topp-panel.
+        case OPTN2_SELECTED:
+            u8g2_DrawXBM(u8g2, 0, 38, 128, 9, optn_selection_bitmap);
             break;
-        case 2: //wi-fi-inställningen markerad.
-            u8g2_DrawXBM(u8g2, 0, 50, 128, 9, optn_selection);
-
-            if(joystick_direction_x != IDLE){ //om joystick får puls åt något håll: skicka uart-request, en gång.
-                *wifi_optn = !*wifi_optn;
-                uart_cmd_alrdy_sent = 0;
-                uart_send_cmd_once(*wifi_optn == 1 ? "wifi_connect" : "wifi_shutdown");
-            }
+        case OPTN3_SELECTED:
+            u8g2_DrawXBM(u8g2, 0, 50, 128, 9, optn_selection_bitmap);
             break;
         default:
             break;
-     }
+    }
 
     u8g2_DrawStr(u8g2, 3, 33, "ADC Debug");
-    u8g2_DrawStr(u8g2, 90, 33, *adc_debug_mode_optn ? on : off);
+    u8g2_DrawStr(u8g2, 90, 33, adc_debug_mode_optn ? on : off);
     u8g2_DrawStr(u8g2, 3, 45, "Top panel");
-    u8g2_DrawStr(u8g2, 90, 45, *top_panel_optn? on : off);
+    u8g2_DrawStr(u8g2, 90, 45, top_panel_optn ? on : off);
     u8g2_DrawStr(u8g2, 3, 57, "Wi-Fi");
-    u8g2_DrawStr(u8g2, 90, 57, *wifi_optn ? on : off);
+    u8g2_DrawStr(u8g2, 90, 57, wifi_optn ? on : off);
 
     u8g2_SetFont(u8g2, U8G2_MAIN_FONT);
-}
-
-void oled_draw_help_screen(u8g2_t *u8g2, char *recieved_command){
-    oled_printf(u8g2, 0, 30, "Esp: %s", recieved_command);
 }
 
 void oled_draw_race_screen(u8g2_t *u8g2, char recieved_command[MSG_BUFLEN]){
@@ -141,12 +114,14 @@ void oled_draw_home_screen(u8g2_t *u8g2, uint8_t frame){
     u8g2_DrawXBM(u8g2, 31, 22, 67, 18, main_screen_selection_frames[frame]); //ritar ikonerna.
 
     //sköter texterna.
-    if(frame <= 1){
+    if(frame >= 0 && frame <= 1){
         u8g2_DrawStr(u8g2, 54, 51, "Race");
-    }else if(frame >= 4){
-        u8g2_DrawStr(u8g2, 54, 51, "Help");
-    }else{
+    }else if(frame >= 2 && frame <= 3){
+        u8g2_DrawStr(u8g2, 54, 51, "Car sel");
+    }else if(frame >= 3 && frame <= 4){
         u8g2_DrawStr(u8g2, 49, 51, "Optns");
+    }else{
+        u8g2_DrawStr(u8g2, 49, 51, "Exit");
     }
 }
 
@@ -183,7 +158,7 @@ void draw_wifi_connecting_animation(u8g2_t *u8g2){
     frame++;
 }
 
-void oled_draw_top_panel(u8g2_t *u8g2, uint8_t adc_debug_mode, uint8_t wifi_opttn){
+void oled_draw_top_panel(u8g2_t *u8g2, uint8_t adc_debug_mode, uint8_t wifi_optn){
     //u8g2_DrawLine(u8g2, 0, 13, 128, 13); //linje för topp-panelen.
 
     if(wifi_status == WIFI_CONNECTED){
@@ -196,10 +171,19 @@ void oled_draw_top_panel(u8g2_t *u8g2, uint8_t adc_debug_mode, uint8_t wifi_optt
         draw_wifi_connecting_animation(u8g2);
     }
 
-    u8g2_DrawXBM(u8g2, 94, 0, 7, 11, battery_full); //rita batteri
-    u8g2_DrawXBM(u8g2, 82, 0, 7, 11, battery_angry); //rita batteri
-    u8g2_DrawXBM(u8g2, 70, 0, 7, 11, battery_sad); //rita batteri
-    u8g2_DrawXBM(u8g2, 58, 0, 7, 11, battery_dead); //rita batteri
+    if(battery_status == BATTERY_FULL){ //rita batteristatus.
+    u8g2_DrawXBM(u8g2, 93, 0, 7, 11, battery_full); 
+    }else if(battery_status == BATTERY_HALF){
+        u8g2_DrawXBM(u8g2, 93, 0, 7, 11, battery_angry);
+    }else if(battery_status == BATTERY_QUARTER){
+        u8g2_DrawXBM(u8g2, 93, 0, 7, 11, battery_sad); 
+    }else if(battery_status == BATTERY_EMPTY){
+        u8g2_DrawXBM(u8g2, 93, 0, 7, 11, battery_dead); 
+    }else if(battery_status == BATTERY_CHARGING){
+        u8g2_DrawXBM(u8g2, 93, 0, 7, 11, battery_full);
+    }else{
+        u8g2_DrawXBM(u8g2, 93, 0, 7, 11, battery_sad); // default/unknown.
+    }
 
     if(adc_debug_mode == ADC_DEBUG){ //ritar ut adc-värdena om debug_mode == 1.
         oled_draw_adc_values(u8g2);
