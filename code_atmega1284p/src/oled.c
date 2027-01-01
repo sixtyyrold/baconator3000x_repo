@@ -16,7 +16,7 @@
 #define SUCCESS 0
 
 //main oled display-loop: hanterar allt displayen visar.
-void oled_draw_screen(u8g2_t *u8g2,char recieved_command[MSG_BUFLEN],ScreenState screen_state, OptnSelection optn_selection, CarSelection car_selection, uint8_t frame,uint8_t adc_debug_mode,uint8_t top_panel_mode,uint8_t wifi_optn){
+void oled_draw_screen(u8g2_t *u8g2,char recieved_command[MSG_BUFLEN], OptnSelection optn_selection, CarSelection car_selection, uint8_t frame,uint8_t adc_debug_mode,uint8_t top_panel_mode,uint8_t wifi_optn){
 
     u8g2_ClearBuffer(u8g2); //rensa gamla pixlarna.
 
@@ -86,8 +86,6 @@ void oled_draw_car_select_screen(u8g2_t *u8g2, CarSelection car_selection){
 }
 
 void oled_draw_optns_screen(u8g2_t *u8g2, OptnSelection optn_selection, uint8_t adc_debug_mode_optn, uint8_t top_panel_optn, uint8_t wifi_optn){
-    const char on[3] = "ON";
-    const char off[4] = "OFF";
 
     u8g2_DrawStr(u8g2, 0, 23, "Optns:");
     u8g2_SetFont(u8g2, U8G2_OPTNS_FONT);
@@ -108,11 +106,11 @@ void oled_draw_optns_screen(u8g2_t *u8g2, OptnSelection optn_selection, uint8_t 
     }
 
     u8g2_DrawStr(u8g2, 3, 33, "ADC Debug");
-    u8g2_DrawStr(u8g2, 90, 33, adc_debug_mode_optn ? on : off);
+    u8g2_DrawStr(u8g2, 90, 33, adc_debug_mode_optn == ADC_DEBUG ? "on" : adc_debug_mode_optn == ADC_DEBUG_RAW ? "raw" : "off");
     u8g2_DrawStr(u8g2, 3, 45, "Top panel");
-    u8g2_DrawStr(u8g2, 90, 45, top_panel_optn ? on : off);
+    u8g2_DrawStr(u8g2, 90, 45, top_panel_optn ? "on" : "off");
     u8g2_DrawStr(u8g2, 3, 57, "Wi-Fi");
-    u8g2_DrawStr(u8g2, 90, 57, wifi_optn ? on : off);
+    u8g2_DrawStr(u8g2, 90, 57, wifi_optn ? "on" : "off");
 
     u8g2_SetFont(u8g2, U8G2_MAIN_FONT);
 }
@@ -152,7 +150,7 @@ void oled_printf(u8g2_t *u8g2, uint8_t x, uint8_t y, const char *format, ...) {/
 
     //svart bakgrund bakom texten.
     u8g2_SetDrawColor(u8g2, 0);
-    u8g2_DrawBox(u8g2, x, y-7, (5*strlen(str)), 7);
+    u8g2_DrawBox(u8g2, x, y-4, (5*strlen(str)), 4);
 
     //text.
     u8g2_SetDrawColor(u8g2, 1);
@@ -176,10 +174,16 @@ void oled_alert(uint16_t milliseconds, const char *format, ...){//formatera och 
 }
 
 //om anropad: denna funktion visar adc-värdena högst upp på skärmen.
-void oled_draw_adc_values(u8g2_t *u8g2){
+void oled_draw_adc_values(u8g2_t *u8g2, uint8_t adc_debug_mode){
     u8g2_SetFont(u8g2, U8G2_DEBUG_FONT);
-    oled_printf(u8g2, 0, 5, "%d", (int16_t)(adc_convert_to_percentage_x()*100));
-    oled_printf(u8g2, 15, 5, "%d", (int16_t)(adc_convert_to_percentage_y()*100));
+    oled_printf(u8g2, 0, 4, "%d", (int16_t)(adc_convert_to_percentage_x()*100));
+    oled_printf(u8g2, 15, 4, "%d", (int16_t)(adc_convert_to_percentage_y()*100));
+    
+    if(adc_debug_mode == ADC_DEBUG_RAW){
+        oled_printf(u8g2, 0, 10, "%u", raw_adc_value_x);
+        oled_printf(u8g2, 15, 10, "%u", raw_adc_value_y);
+    }
+
     u8g2_SetFont(u8g2, U8G2_MAIN_FONT);
 }
 
@@ -198,7 +202,7 @@ void oled_draw_top_panel(u8g2_t *u8g2, uint8_t adc_debug_mode, uint8_t wifi_optn
     }else if(wifi_status == WIFI_DISCONNECTED){
         u8g2_DrawXBM(u8g2, 106, 0, 9, 11, wifi_logo_sad); //rita wifi-sad-ikonen.
     }else if(wifi_status == WIFI_SHUTDOWN){
-        u8g2_DrawXBM(u8g2, 106, 0, 11, 11, wifi_logo_off); //rita wifi-sad-ikonen.
+        u8g2_DrawXBM(u8g2, 106, 0, 11, 11, wifi_logo_off); //rita wifi-off-ikonen.
     }else if(wifi_status == WIFI_CONNECTING){
         draw_wifi_connecting_animation(u8g2);
     }
@@ -217,8 +221,8 @@ void oled_draw_top_panel(u8g2_t *u8g2, uint8_t adc_debug_mode, uint8_t wifi_optn
         u8g2_DrawXBM(u8g2, 93, 0, 7, 11, battery_sad); // default/unknown.
     }
 
-    if(adc_debug_mode == ADC_DEBUG){ //ritar ut adc-värdena om debug_mode == 1.
-        oled_draw_adc_values(u8g2);
+    if(adc_debug_mode == ADC_DEBUG || adc_debug_mode == ADC_DEBUG_RAW){ //ritar ut adc-värdena om debug_mode == 1.
+        oled_draw_adc_values(u8g2, adc_debug_mode);
     }
 
     //rita vald bil.

@@ -69,15 +69,15 @@ void adc_init(void){
 uint8_t get_joystick_direction_x_rising_edge(void){
     static uint8_t joystick_has_been_released = 1;
 
-    if(raw_adc_value_x < 562 && raw_adc_value_x > 452){
+    if(raw_adc_value_x < 550 && raw_adc_value_x > 440){
         joystick_has_been_released = 1;
     }
 
     if(joystick_has_been_released){
-        if(raw_adc_value_x > 562){
+        if(raw_adc_value_x > 650){
             joystick_has_been_released = 0;
             return UP;
-        }else if(raw_adc_value_x < 452){
+        }else if(raw_adc_value_x < 350){
             joystick_has_been_released = 0;
             return DOWN;
         }else{
@@ -91,15 +91,15 @@ uint8_t get_joystick_direction_x_rising_edge(void){
 uint8_t get_joystick_direction_y_rising_edge(void){
     static uint8_t joystick_has_been_released = 1;
 
-    if(raw_adc_value_y < 652 && raw_adc_value_y > 352){
+    if(raw_adc_value_y < 580 && raw_adc_value_y > 450){
         joystick_has_been_released = 1;
     }
 
     if(joystick_has_been_released){
-        if(raw_adc_value_y > 662){
+        if(raw_adc_value_y > 680){
             joystick_has_been_released = 0;
             return DOWN;
-        }else if(raw_adc_value_y < 362){
+        }else if(raw_adc_value_y < 350){
             joystick_has_been_released = 0;
             return UP;
         }else{

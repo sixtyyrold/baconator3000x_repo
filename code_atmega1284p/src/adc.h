@@ -7,7 +7,6 @@
 #define ADC_DEBUG 1
 #define ADC_DEBUG_RAW 2
 
-
 extern volatile uint8_t adc_ready;
 extern volatile uint16_t raw_adc_value_x;
 extern volatile uint16_t raw_adc_value_y;

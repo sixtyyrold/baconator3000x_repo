@@ -62,13 +62,16 @@ typedef enum {
     CAR3_SELECTED
 } CarSelection;
 
+extern volatile ScreenState screen_state;
 extern uint8_t car_topic_change_request[3];
 extern uint8_t wifi_connect_request;
 extern uint8_t car_distances[3]; //ska innehålla distansdata för bil 0, bil 1 och bil 2.
 extern uint8_t car_online_status[3];
-extern uint8_t wifi_disconnect_request;
-extern uint8_t wifi_shutdown_request;
+extern volatile uint8_t wifi_disconnect_request;
+extern volatile uint8_t wifi_shutdown_request;
 extern uint8_t send_adc_values_request;
+volatile uint16_t wifi_timeout_milliseconds;
+volatile uint16_t wifi_timeout_time;
 
 extern char alert_message[64];
 extern volatile uint8_t alert_display_request;

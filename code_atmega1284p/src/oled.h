@@ -49,9 +49,9 @@ uint8_t oled_byte_cb(u8x8_t* u8x8, uint8_t msg, uint8_t arg_int, void* arg_ptr);
 void oled_init(u8g2_t *u8g2);
 
 void oled_draw_text(u8g2_t *u8g2, uint16_t x, uint8_t y, uint16_t x2, uint8_t y2, char txt[64], char txt2[64]);
-void oled_draw_screen(u8g2_t *u8g2,char recieved_command[MSG_BUFLEN],ScreenState screen_state, OptnSelection optn_selection, CarSelection car_selection, uint8_t frame,uint8_t adc_debug_mode,uint8_t top_panel_mode,uint8_t wifi_optn);
+void oled_draw_screen(u8g2_t *u8g2,char recieved_command[MSG_BUFLEN], OptnSelection optn_selection, CarSelection car_selection, uint8_t frame,uint8_t adc_debug_mode,uint8_t top_panel_mode,uint8_t wifi_optn);
 void draw_wifi_connecting_animation(u8g2_t *u8g2);
-void oled_draw_adc_values(u8g2_t *u8g2);
+void oled_draw_adc_values(u8g2_t *u8g2, uint8_t adc_debug_mode);
 void oled_draw_car_select_screen(u8g2_t *u8g2, CarSelection car_selection);
 
 void oled_draw_home_screen(u8g2_t *u8g2, uint8_t frame);

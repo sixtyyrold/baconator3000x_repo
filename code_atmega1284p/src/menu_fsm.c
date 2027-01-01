@@ -6,64 +6,51 @@
 #include "adc.h"
 #include "global_variables.h"
 
-
 //kollar efter knapptryck och ställer in skärm därefter. (ritas inte upp på display här).
-void handle_menu_selection(ScreenSelection screen_selection, ScreenState *screen_state, CarSelection car_selection, uint8_t animation_direction){
+void handle_menu_selection(ScreenSelection screen_selection, CarSelection car_selection, uint8_t animation_direction, uint8_t wifi_optn){
 
     //vänster knapptryck
-    if(JOYSTICK_BTN_1_PRESSED)
-    {
+    if(JOYSTICK_BTN_1_PRESSED){
         //hanterar vänster knapptryck vid hemskärmen.
-        if(*screen_state == SCREEN_HOME){
+        if(screen_state == SCREEN_HOME){
             if(animation_direction == IDLE) //reagera bara när ikonerna inte spelar en animation just nu.
-            {  
+            {
                 if(screen_selection == RACE_SELECTED)
                 {
-                    *screen_state = SCREEN_RACE;
+                    screen_state = SCREEN_RACE;
+                    if(wifi_status != WIFI_CONNECTED && wifi_optn == 1) wifi_connect_request = 1; //anslut till wi-fi.
+                    wifi_timeout_milliseconds = 0;
                 }
                 else if(screen_selection == OPTNS_SELECTED)
                 {
-                    *screen_state = SCREEN_OPTNS;
+                    screen_state = SCREEN_OPTNS;
                 }
                 else if(screen_selection == CAR_SELECT_SELECTED)
                 {
-                    *screen_state = SCREEN_CAR_SELECT;
+                    screen_state = SCREEN_CAR_SELECT;
+                    if(wifi_status != WIFI_CONNECTED && wifi_optn == 1) wifi_connect_request = 1; //anslut till wi-fi.
+                    wifi_timeout_milliseconds = 0;
                 }
                 else if(screen_selection == EXIT_SELECTED)
                 {
-                    *screen_state = SCREEN_EXIT;
+                    screen_state = SCREEN_EXIT;
                 }
             }
-        }
-
-        //hanterar vänster knapptryck vid optns-skärmen.
-        else if(*screen_state == SCREEN_RACE){
-
-        }
-
-        //hanterar vänster knapptryck vid optns-skärmen.
-        else if(*screen_state == SCREEN_OPTNS){
-
-        }
-
-        //hanterar vänster knapptryck vid optns-skärmen.
-        else if(*screen_state == SCREEN_CAR_SELECT){
-
-        }
-        //hanterar vänster knapptryck vid optns-skärmen.
-        else if(*screen_state == SCREEN_EXIT){
-
         }
     }
 
     //höger knapptryck
     if(JOYSTICK_BTN_2_PRESSED){
 
-    if(*screen_state == SCREEN_CAR_SELECT){ //vid car-select sparar höger knapp värdet innan den går tbx till hemskärmen.
-        car_topic_change_request[car_selection] = 1;
-    }
+        if(screen_state == SCREEN_CAR_SELECT){ //vid car-select sparar höger knapp värdet innan den går tbx till hemskärmen.
+            car_topic_change_request[car_selection] = 1;
+        }
 
-    *screen_state = SCREEN_HOME; //går till hemskärm.
+        if(screen_state != SCREEN_HOME){
+            wifi_timeout_milliseconds = 0; //när man går tbx till hemskärm nollställs wi-fi räknaren och den börjar räkna.
+        }
+
+        screen_state = SCREEN_HOME; //går till hemskärm.
     }
 }
 
@@ -81,7 +68,11 @@ void handle_optns_selection(uint8_t joystick_direction_x, uint8_t joystick_direc
     if(joystick_direction_x != IDLE){
         switch (*optn_selection){
             case OPTN1_SELECTED:
-                *adc_debug_mode_optn = !*adc_debug_mode_optn;
+                if(joystick_direction_x == RIGHT){
+                    *adc_debug_mode_optn = ( ((*adc_debug_mode_optn) + 1) % 3); //ett steg höger.
+                }else if(joystick_direction_x == LEFT){
+                    *adc_debug_mode_optn = ( ((*adc_debug_mode_optn) + 2) % 3); //ett steg vänster.
+                }
                 break;
             case OPTN2_SELECTED:
                 *top_panel_optn = !*top_panel_optn;

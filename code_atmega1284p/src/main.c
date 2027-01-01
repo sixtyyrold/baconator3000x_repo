@@ -10,28 +10,26 @@
 #include <stdlib.h>
 #include "menu_fsm.h"
 #include <util/atomic.h>
+#include <util/delay.h>
 #include <string.h>
 #include <avr/wdt.h>
+#include <avr/sleep.h>
+#include <avr/power.h>
 
 #define ERROR 1
 #define SUCCESS 0
 
-//behöver ingen hög uppdateringsfrekvens för såpass enkla animationer. låg fps ger högre frekvens för ADC-konverteringarna.
+#define ANY_INPUTS_WERE_MADE (joystick_input_x != IDLE || joystick_input_y != IDLE || JOYSTICK_BTN_1_PRESSED || JOYSTICK_BTN_2_PRESSED)
+
+//behöver ingen hög uppdateringsfrekvens för såpass enkla animationer. låg fps ger snabbare respons för ADC-konverteringarna.
 #define DISPLAY_FPS 10
 
 volatile char uart_msg_recieved[MSG_BUFLEN];
 volatile uint8_t rx_msg_cmpl = 0;
-volatile uint32_t milliseconds = 0;
-volatile uint8_t display_update_request = 0;
-volatile uint16_t display_interval = 0;
 
 char alert_message[64] = "default_alert_msg";
 
-volatile uint8_t car1_check_status_request = 0;
-volatile uint8_t car2_check_status_request = 0;
-volatile uint8_t car3_check_status_request = 0;
-
-volatile uint32_t car_milliseconds_timer[3] = {0,0,0};
+volatile ScreenState screen_state = SCREEN_HOME;
 
 void interrupt_init(void);
 void timer_init(void);
@@ -41,24 +39,43 @@ void handle_outgoing_uart_cmds(void);
 uint8_t distance_data_is_valid(char *recieved_command);
 void handle_distance_data(char *recieved_command);
 
+//strömspar.
+void pcint_enable(void);
+void pcint_disable(void);
+void enter_deep_sleep(u8g2_t *u8g2);
+
 //utgående kommandon:
 uint8_t wifi_connect_request = 0;
-uint8_t wifi_disconnect_request = 0;
-uint8_t wifi_shutdown_request = 0;
+volatile uint8_t wifi_disconnect_request = 0;
+volatile uint8_t wifi_shutdown_request = 0;
 uint8_t send_adc_values_request = 0;
 uint8_t car_topic_change_request[3] = {0,0,0};
+volatile uint8_t deep_sleep_request = 0;
 
+//timers, inaktivitet/skärmsläckare, wi-fi timeout, räknare
+volatile uint16_t inactivity_ms = 0;
+#define INACTIVITY_TIMEOUT_MS 30000
+volatile uint16_t wifi_timeout_milliseconds = 0;
+volatile uint16_t wifi_timeout_time = 7500;
 volatile uint16_t alert_milliseconds = 0;
-volatile uint16_t alert_milliseconds_count_to = 3000;
+volatile uint16_t alert_milliseconds_count_to = 1000;
 volatile uint8_t alert_display_request = 0;
+volatile uint32_t car_milliseconds_timer[3] = {0,0,0};
+volatile uint32_t milliseconds = 0;
+volatile uint8_t display_update_request = 0;
+volatile uint16_t display_interval = 0;
 
 //inkommande kommandon:
 uint8_t wifi_status = WIFI_SHUTDOWN;
 uint8_t mqtt_status = MQTT_DISCONNECTED;
 uint8_t battery_status = BATTERY_QUARTER;
-
 uint8_t car_distances[3] = {0,0,0}; //ska innehålla distansdata för bil 0, bil 1 och bil 2.
 uint8_t car_online_status[3] = {0,0,0};
+
+
+ISR(PCINT3_vect){
+    //tom interrupt-vektor, räcker för att väcka cpu. bara reti.
+}
 
 ISR(USART0_RX_vect){ //ta emot och hantera uart.
     static uint8_t i = 0;
@@ -87,22 +104,41 @@ ISR(TIMER1_COMPA_vect){ //för att göra delays utan att störa annat. //anropas
         display_update_request = 1;
     }
 
-    if(car_milliseconds_timer[0] >= 3000){ //bil1 timeout.
+    if(car_milliseconds_timer[0] >= 4000){ //bil1 timeout.
         car_online_status[0] = OFFLINE;
     }
 
-    if(car_milliseconds_timer[1] >= 3000){ //bil2 timeout.
+    if(car_milliseconds_timer[1] >= 4000){ //bil2 timeout.
         car_online_status[1] = OFFLINE;
     }
 
-    if(car_milliseconds_timer[2] >= 3000){ //bil3 timeout.
+    if(car_milliseconds_timer[2] >= 4000){ //bil3 timeout.
         car_online_status[2] = OFFLINE;
     }
 
-    if(alert_milliseconds <= alert_milliseconds_count_to && alert_display_request){
+    if(alert_milliseconds <= 7500 && alert_display_request){
         alert_milliseconds++;
     }else{
         alert_display_request = 0;
+    }
+
+    //wi-fi-timeout. stänger av wi-fi om den stått i hemskärmen över 7.5 sekunder.
+    if(screen_state == SCREEN_HOME && wifi_status != WIFI_SHUTDOWN){
+        if (wifi_timeout_milliseconds < wifi_timeout_time) {
+            wifi_timeout_milliseconds++;
+        } else if (wifi_timeout_milliseconds == wifi_timeout_time) {
+            wifi_shutdown_request = 1;
+            wifi_timeout_milliseconds++;
+        }
+    }
+
+
+    //inaktivitetsräknare, djupsömn.
+    if (inactivity_ms < INACTIVITY_TIMEOUT_MS) {
+        inactivity_ms++;
+    }else if (inactivity_ms == INACTIVITY_TIMEOUT_MS) {
+        deep_sleep_request = 1;
+        inactivity_ms++;
     }
 
     car_milliseconds_timer[0]++;
@@ -162,6 +198,52 @@ void buttons_init(void){
     DDRD &= ~(1<<JOYSTICK_BTN_2); //pd5 input.
     PORTD |= (1<<JOYSTICK_BTN_1); //pd6 pullup.
     PORTD |= (1<<JOYSTICK_BTN_2); //pd5 pullup.
+}
+
+void pcint_enable(void){
+    PCIFR  |= (1 << PCIF3); //rensa eventuell gammal flagga
+    PCICR  |= (1 << PCIE3); //pcinterrupt enable, portd.
+    PCMSK3 |= (1 << PCINT29) | (1 << PCINT30); //pd5, pd6. andra pd-pinnar ignoreras.
+}
+
+void pcint_disable(void){
+    PCICR  &= ~(1 << PCIE3); //pcinterrupt disable, portd.
+    PCMSK3 &= ~((1 << PCINT29) | (1 << PCINT30)); //nollställ pd5,pd6 maskeringen.
+}
+
+void enter_deep_sleep(u8g2_t *u8g2){
+    
+    printf("wifi_shutdown%c", '\0'); //be esp32 stänga av wi-fi.
+    _delay_ms(20); //vänta på uart-tx.
+
+    wdt_disable(); //stäng av watch-dog så den inte påverkar sömnen.
+    u8g2_SetPowerSave(u8g2, 1); //powersave för displayen.
+    ADCSRA &= ~(1 << ADEN); //stäng av ADC.
+
+    pcint_enable(); 
+
+   //djupsömn.
+    cli(); //stäng av avbrott för att hindra interrupts att påverka sömn.
+    set_sleep_mode(SLEEP_MODE_PWR_DOWN); //välj djupaste sömnläget.
+    sleep_enable(); //tillåt cpu att sova (sätter SE-biten i SMCR).
+    sei(); //slå på avbrott igen så (PCINT) kan väcka den.
+    sleep_cpu(); //stanna cpu här tills ett interrupt väcker den.
+
+    //programräknaren (PC) hamnar här när cpu vaknar.
+    sleep_disable(); //stäng av sleep (vakna).
+    pcint_disable();
+
+    ADCSRA |= (1 << ADEN); //adc enable.
+    adc_start_conversion(); //börja en adc-läsning till nästa varv i main-loopen.
+    u8g2_SetPowerSave(u8g2, 0); //starta displayen igen.
+
+    ATOMIC_BLOCK(ATOMIC_RESTORESTATE){
+        inactivity_ms = 0;
+        deep_sleep_request = 0;
+        wifi_timeout_milliseconds = 0;
+        screen_state = SCREEN_HOME;
+    }
+    wdt_enable(WDTO_2S); //watchdog.
 }
 
 void handle_incoming_uart_cmds(char *recieved_command){
@@ -233,7 +315,7 @@ void handle_incoming_uart_cmds(char *recieved_command){
                 }
             }      
         }
-        oled_alert(2500, "cmd: %s", recieved_command); //debug: skriver ut kommandot. i 2500 millisekunder.
+        oled_alert(1000, "cmd: %s", recieved_command); //debug: skriver ut kommandot. i 2500 millisekunder. obs: kan orsaka lagg. bara debug.
     }
 }
 
@@ -312,13 +394,19 @@ int main(void){
     u8g2_t u8g2;
     oled_init(&u8g2);
     adc_init();
-    display_interval = (1000/DISPLAY_FPS); //1000 millisekunder/frekvens ger perioden i millisekunder.
+    display_interval = (1000/DISPLAY_FPS); // 1000 millisekunder/frekvens ger intervallet i millisekunder.
     interrupt_init();
     timer_init();
     buttons_init();
 
+    //strömspar
+    power_twi_disable(); //inaktivera I2C (används inte)
+    power_timer0_disable(); //inaktivera timer0 (används inte)
+    power_timer2_disable(); //inaktivera timer2 (används inte)
+    power_timer3_disable();  //inaktivera timer3 (används inte)
+    power_usart1_disable(); //inaktivera uart1 (används inte)
+
     char recieved_command[MSG_BUFLEN] = "\0";
-    ScreenState screen_state = SCREEN_HOME;
     ScreenSelection screen_selection = RACE_SELECTED;
     OptnSelection optn_selection = OPTN1_SELECTED;
     CarSelection car_selection = CAR1_SELECTED;
@@ -328,7 +416,7 @@ int main(void){
 
     uint8_t adc_debug_mode = ADC_NO_DEBUG;
     uint8_t top_panel_mode = 1;
-    uint8_t wifi_optn = 0;
+    uint8_t wifi_optn = 1;
 
     uint8_t joystick_input_x = IDLE;
     uint8_t joystick_input_y = IDLE;
@@ -363,7 +451,7 @@ int main(void){
             }
             
             //knapptryck som styr menyval.
-            handle_menu_selection(screen_selection, &screen_state, car_selection, animation_dir);
+            handle_menu_selection(screen_selection, car_selection, animation_dir, wifi_optn);
             
             //vad skärmen ska göra vid nuvarande tillstånd.
             switch(screen_state)
@@ -404,11 +492,26 @@ int main(void){
 
             //uppdaterar och ritar upp skärmen med nya informationen från tillståndsmaskinen och anropen.
             if(display_update_request_copy){
-                oled_draw_screen(&u8g2, recieved_command, screen_state, optn_selection, car_selection, home_frame, adc_debug_mode, top_panel_mode, wifi_optn);
+                oled_draw_screen(&u8g2, recieved_command, optn_selection, car_selection, home_frame, adc_debug_mode, top_panel_mode, wifi_optn);
                 display_update_request_copy = 0;
             }
-
             handle_outgoing_uart_cmds(); //väntar också på adc-värden innan den skickar något utgående uart-cmd.
         }
+
+        //fjärkontrollen användes, nollställ inaktivitets-räknaren.
+        if (ANY_INPUTS_WERE_MADE) {
+            ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+                inactivity_ms = 0;
+            }
+        }
+
+        //inaktiv eller exit, gå in i djupsömn.
+        if (deep_sleep_request || screen_state == SCREEN_EXIT) {
+            enter_deep_sleep(&u8g2);
+        }
+    
+    //eftersom systemet är beroende av adc och ISR-timer kan det sova lätt mellan varven.
+    set_sleep_mode(SLEEP_MODE_IDLE);
+    sleep_mode(); // somnar CPU:n tills nästa interrupt (Timer1/ADC/UART)   
     }
 }

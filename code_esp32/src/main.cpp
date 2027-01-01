@@ -35,10 +35,14 @@ uint8_t uart_msg_cmpl = 0;
 char uart_cmd[MSG_BUFLEN];
 char msg[MSG_BUFLEN];
 
+
 uint8_t wifi_shutdown_request = 0;
 uint8_t wifi_connect_request = 0;
 uint8_t wifi_currently_connecting = 0;
 uint8_t wifi_disconnect_request = 0;
+uint32_t wifi_connect_start_time = 0;
+#define WIFI_CONNECT_TIMEOUT_MS 15000
+
 uint8_t topic_selection = 0;
 
 void every_1s(uint32_t current_time);
@@ -102,25 +106,33 @@ void mqtt_callback(char* topic, uint8_t* uart_str, unsigned int length) { // Kö
     }
 }
 
+//sköter anslutning till wi-fi och timeout om den inte anslutit efter 15 sekunder.
 void wifi_connect(uint32_t current_time){
     
-    if((WIFI_CONNECTED)){ //anslutning lyckats.
+    if(WIFI_CONNECTED){
         Serial.printf("\nWiFi anslutet: ");
         Serial.println(WiFi.SSID());
-        Serial2.printf("wifi_ok%c", '\0'); //skicka wifi_ok (uart)
+        Serial2.printf("wifi_ok%c", '\0');
         wifi_connect_request = 0;
         wifi_currently_connecting = 0;
-    }else{//misslyckades eller ansluter fortfarande:
-
-        if(WiFi.getMode() != WIFI_STA) WiFi.mode(WIFI_STA); //aktivera wi-fi med STA-läge.
-
-        if(!wifi_currently_connecting){ //försök ansluta, bara en gång.
-            WiFi.begin(wifi_ssid, wifi_pass); //anslut med ssid och lösen.
-            wifi_currently_connecting = 1;
-            next_time_250ms = current_time + 250;
-        }
-        wifi_print_every_250ms(current_time);
+        return;
     }
+
+    if(WiFi.getMode() != WIFI_STA) WiFi.mode(WIFI_STA);
+
+    if(!wifi_currently_connecting){
+        WiFi.begin(wifi_ssid, wifi_pass);
+        wifi_currently_connecting = 1;
+        wifi_connect_start_time = current_time;
+        next_time_250ms = current_time + 250;
+    }else if ((uint32_t)(current_time - wifi_connect_start_time) >= WIFI_CONNECT_TIMEOUT_MS){ //timeout.
+        Serial.println("Wi-Fi timeout (15s) - avbryter.");
+        WiFi.setAutoReconnect(false);
+        wifi_shutdown(); // nollställer flaggor, stänger av radio och skickar wifi_off till AVR
+        return;
+    }
+
+    wifi_print_every_250ms(current_time);
 }
 
 void wifi_print_every_250ms(uint32_t current_time){
@@ -182,7 +194,6 @@ void wifi_disconnect(void){
 
     Serial.printf("Wi-Fi + MQTT disconnected.");
     Serial2.printf("wifi_nok%c", '\0');
-    //Serial2.printf("mqtt_nok%c", '\0');
 }
 
 void connect_mqtt_every_1s(uint32_t current_time){
@@ -229,7 +240,7 @@ void read_and_send_battery_status_over_uart_every_60s(uint32_t current_time){
         }else{
             Serial2.printf("b_full%c", '\0'); //över 3.0 volt.
         }
-        Serial.printf("battery: %u", battery_voltage_mv);
+        Serial.printf("battery: %u", battery_voltage_mv); //debug
     }
 }
 
@@ -249,8 +260,7 @@ void read_and_send_usb_status_over_uart_every_500ms(uint32_t current_time){
             usb_state = 0;
         }
 
-        if(previous_usb_state != usb_state)
-        {
+        if(previous_usb_state != usb_state){
             Serial2.printf("%s%c", usb_state ? "b_charging" : "b_notcharging" ,'\0');
             previous_usb_state = usb_state;
         }
