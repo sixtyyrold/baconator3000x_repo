@@ -406,6 +406,7 @@ uint8_t adc_data_is_valid(void){
     return 0; 
 }
 
+/*
 void split_adc_string_into_4_strings(char four_strings[4][6]){
     uint8_t char_count = 0;
     
@@ -428,6 +429,7 @@ void split_adc_string_into_4_strings(char four_strings[4][6]){
         }
     }
 }
+*/
 
 void handle_wifi(uint32_t current_time) {
     static uint8_t previous_wifi_state = 0;
