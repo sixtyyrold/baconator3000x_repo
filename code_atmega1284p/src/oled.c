@@ -119,7 +119,7 @@ void oled_draw_optns_screen(u8g2_t *u8g2, OptnSelection optn_selection, uint8_t 
 
 void oled_draw_race_screen(u8g2_t *u8g2, CarSelection car_selection){
 
-        oled_printf(u8g2, 0, 22, "Avst: %u", car_distances[car_selection]);
+        oled_printf(u8g2, 0, 22, "Avst: %ucm", car_distances[car_selection]);
         oled_printf(u8g2, 0, 62, "[Horn]");
         oled_printf(u8g2, 90, 62, "[Back]");
 

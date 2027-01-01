@@ -57,20 +57,13 @@ void handle_menu_selection(ScreenSelection screen_selection, ScreenState *screen
     }
 
     //höger knapptryck
-    if(JOYSTICK_BTN_2_PRESSED)
-    {
+    if(JOYSTICK_BTN_2_PRESSED){
 
-        if(*screen_state == SCREEN_HOME){
-            //redan hemma.
-        }
-        else if(*screen_state){
-            *screen_state = SCREEN_HOME;
-            car_topic_change_request[car_selection] = 1;
-        }
-        else{
-            *screen_state = SCREEN_HOME;
-        }
-        
+    if(*screen_state == SCREEN_CAR_SELECT){ //vid car-select sparar höger knapp värdet innan den går tbx till hemskärmen.
+        car_topic_change_request[car_selection] = 1;
+    }
+
+    *screen_state = SCREEN_HOME; //går till hemskärm.
     }
 }
 
@@ -95,7 +88,7 @@ void handle_optns_selection(uint8_t joystick_direction_x, uint8_t joystick_direc
                 break;
             case OPTN3_SELECTED:
                 *wifi_optn = !*wifi_optn;
-                *wifi_optn ? wifi_connect_request = 1 : wifi_shutdown_request;
+                (*wifi_optn) ? (wifi_connect_request = 1) : (wifi_shutdown_request = 1);
                 break;
             default:
                 break;

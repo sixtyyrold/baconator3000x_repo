@@ -21,6 +21,7 @@
 #define BATTERY_HALF 2
 #define BATTERY_FULL 3
 #define BATTERY_CHARGING 4
+#define BATTERY_NOTCHARGING 5
 #define RIGHT 2
 #define LEFT 1
 #define IDLE 0
