@@ -62,6 +62,7 @@ void handle_mqtt_topic_changes(void);
 uint8_t distance_data_is_valid(char *str);
 void read_and_send_battery_status_over_uart_every_60s(uint32_t current_time);
 void read_and_send_usb_status_over_uart_every_500ms(uint32_t current_time);
+void read_and_send_current_time_over_uart(void);
 
 WiFiClient espClient; //wifi-objekt.
 PubSubClient client(espClient); //skapar mqtt-klienten.
@@ -109,7 +110,15 @@ void mqtt_callback(char* topic, uint8_t* uart_str, unsigned int length) { // Kö
 //sköter anslutning till wi-fi och timeout om den inte anslutit efter 15 sekunder.
 void wifi_connect(uint32_t current_time){
     
+    static uint8_t time_configuration_was_started = 0;
+
     if(WIFI_CONNECTED){
+
+        if (!time_configuration_was_started){ //konfiguera klockan från ntp.org.
+            configTzTime("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org");
+            time_configuration_was_started = 1;
+        }
+
         Serial.printf("\nWiFi anslutet: ");
         Serial.println(WiFi.SSID());
         Serial2.printf("wifi_ok%c", '\0');
@@ -299,7 +308,8 @@ void setup(){
     client.setCallback(mqtt_callback);
 }
 
-void loop(){ //allt hanteras utan blockerande loopar eller delayer.
+//allt hanteras utan blockerande loopar eller delayer.
+void loop(){
     uint8_t was_connecting_wifi = wifi_connect_request; //motverkar att den skickar både mqtt_ok och wifi_ok i samma ögonblick.
     uint32_t current_time = millis();
 
@@ -307,9 +317,10 @@ void loop(){ //allt hanteras utan blockerande loopar eller delayer.
         client.loop();
     }
     
-    handle_incoming_uart_cmds(current_time);
-    handle_wifi(current_time); //hanterar wi-fi connect, disconnect, auto-reconnect.-
+    handle_incoming_uart_cmds(current_time); //hanterar inkommande uart-cmds.
+    handle_wifi(current_time); //hanterar wi-fi connect, disconnect, auto-reconnect...
 
+    read_and_send_current_time_over_uart(); //skickar tiden, varje minut.
     read_and_send_battery_status_over_uart_every_60s(current_time);
     read_and_send_usb_status_over_uart_every_500ms(current_time);
     
@@ -320,6 +331,19 @@ void loop(){ //allt hanteras utan blockerande loopar eller delayer.
 
     every_1s(current_time); //blinkar lysdiod varje sekund.
     if (Serial2.available()) uart_recieve_char(); //anropas varje gång ett UART-tecken tas emot.
+}
+
+//kollar om minuten har slagit om och skickar då klockslaget över uart.
+void read_and_send_current_time_over_uart(void) {
+    static int last_minute = 255; //255 så den garanterat skickar första gången.
+    struct tm timeinfo; //struct som håller tiden (timme, minut, sekund).
+
+    if (!getLocalTime(&timeinfo, 0)) return; //försök hämta tiden till timeinfo. returnerar 0 om den är osynkad (innan 2016)
+
+    if (timeinfo.tm_min != last_minute) { //kolla om det blivit en ny minut sen sist.
+        last_minute = timeinfo.tm_min; //uppdatera sparade minuten.
+        Serial2.printf("t%02d:%02d%c", timeinfo.tm_hour, timeinfo.tm_min, '\0'); //skicka tiden över uart (format: t14:05\0).
+    }
 }
 
 void handle_mqtt_topic_changes(void){

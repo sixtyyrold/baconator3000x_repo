@@ -20,6 +20,7 @@ void handle_menu_selection(ScreenSelection screen_selection, CarSelection car_se
                     screen_state = SCREEN_RACE;
                     if(wifi_status != WIFI_CONNECTED && wifi_optn == 1) wifi_connect_request = 1; //anslut till wi-fi.
                     wifi_timeout_milliseconds = 0;
+                    top_panel_mode = 1;
                 }
                 else if(screen_selection == OPTNS_SELECTED)
                 {
@@ -30,6 +31,7 @@ void handle_menu_selection(ScreenSelection screen_selection, CarSelection car_se
                     screen_state = SCREEN_CAR_SELECT;
                     if(wifi_status != WIFI_CONNECTED && wifi_optn == 1) wifi_connect_request = 1; //anslut till wi-fi.
                     wifi_timeout_milliseconds = 0;
+                    top_panel_mode = 1;
                 }
                 else if(screen_selection == EXIT_SELECTED)
                 {
@@ -48,6 +50,7 @@ void handle_menu_selection(ScreenSelection screen_selection, CarSelection car_se
 
         if(screen_state != SCREEN_HOME){
             wifi_timeout_milliseconds = 0; //när man går tbx till hemskärm nollställs wi-fi räknaren och den börjar räkna.
+            top_panel_mode = 1;
         }
 
         screen_state = SCREEN_HOME; //går till hemskärm.
@@ -55,7 +58,7 @@ void handle_menu_selection(ScreenSelection screen_selection, CarSelection car_se
 }
 
 //hanterar joystick-input i optns-skärmen och uppdaterar markerat val / inställningar.
-void handle_optns_selection(uint8_t joystick_direction_x, uint8_t joystick_direction_y, OptnSelection *optn_selection, uint8_t *adc_debug_mode_optn, uint8_t *top_panel_optn, uint8_t *wifi_optn){
+void handle_optns_selection(uint8_t joystick_direction_x, uint8_t joystick_direction_y, OptnSelection *optn_selection, uint8_t *adc_debug_mode_optn, uint8_t *wifi_optn){
 
     //stega upp/ner mellan raderna
     if(joystick_direction_y == DOWN && *optn_selection < OPTN3_SELECTED){
@@ -75,7 +78,7 @@ void handle_optns_selection(uint8_t joystick_direction_x, uint8_t joystick_direc
                 }
                 break;
             case OPTN2_SELECTED:
-                *top_panel_optn = !*top_panel_optn;
+                top_panel_mode = !top_panel_mode;
                 break;
             case OPTN3_SELECTED:
                 *wifi_optn = !*wifi_optn;

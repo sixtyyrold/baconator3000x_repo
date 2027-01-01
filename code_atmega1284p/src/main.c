@@ -19,24 +19,31 @@
 #define ERROR 1
 #define SUCCESS 0
 
+#define DISPLAY_FPS 10
+#define TOP_PANEL_TIMEOUT_MS 12500
+
 #define ANY_INPUTS_WERE_MADE (joystick_input_x != IDLE || joystick_input_y != IDLE || JOYSTICK_BTN_1_PRESSED || JOYSTICK_BTN_2_PRESSED)
 
 //behöver ingen hög uppdateringsfrekvens för såpass enkla animationer. låg fps ger snabbare respons för ADC-konverteringarna.
-#define DISPLAY_FPS 10
+
 
 volatile char uart_msg_recieved[MSG_BUFLEN];
 volatile uint8_t rx_msg_cmpl = 0;
 
+volatile uint8_t top_panel_mode = 1;
 char alert_message[64] = "default_alert_msg";
 
 volatile ScreenState screen_state = SCREEN_HOME;
+
+char time_string[7] = "t12:34";
 
 void interrupt_init(void);
 void timer_init(void);
 void buttons_init(void);
 void handle_incoming_uart_cmds(char *recieved_command);
 void handle_outgoing_uart_cmds(void);
-uint8_t distance_data_is_valid(char *recieved_command);
+uint8_t cmd_is_valid_distance_data(char *recieved_command);
+uint8_t cmd_is_valid_time_data(char *recieved_command);
 void handle_distance_data(char *recieved_command);
 
 //strömspar.
@@ -53,10 +60,11 @@ uint8_t car_topic_change_request[3] = {0,0,0};
 volatile uint8_t deep_sleep_request = 0;
 
 //timers, inaktivitet/skärmsläckare, wi-fi timeout, räknare
+#define INACTIVITY_TIMEOUT_MS 90000
+
 volatile uint16_t inactivity_ms = 0;
-#define INACTIVITY_TIMEOUT_MS 30000
+volatile uint16_t wifi_timeout_time = 10000;
 volatile uint16_t wifi_timeout_milliseconds = 0;
-volatile uint16_t wifi_timeout_time = 7500;
 volatile uint16_t alert_milliseconds = 0;
 volatile uint16_t alert_milliseconds_count_to = 1000;
 volatile uint8_t alert_display_request = 0;
@@ -99,7 +107,7 @@ ISR(USART0_RX_vect){ //ta emot och hantera uart.
 ISR(TIMER1_COMPA_vect){ //för att göra delays utan att störa annat. //anropas varje 1ms.
     static uint16_t display_milliseconds = 0;
     
-    if(display_milliseconds >= display_interval){ //1fps.
+    if(display_milliseconds >= display_interval){ //fps.
         display_milliseconds = 0;
         display_update_request = 1;
     }
@@ -116,17 +124,22 @@ ISR(TIMER1_COMPA_vect){ //för att göra delays utan att störa annat. //anropas
         car_online_status[2] = OFFLINE;
     }
 
-    if(alert_milliseconds <= 7500 && alert_display_request){
+    if(alert_milliseconds <= alert_milliseconds_count_to && alert_display_request){
         alert_milliseconds++;
     }else{
         alert_display_request = 0;
     }
 
+    if (screen_state == SCREEN_HOME && inactivity_ms >= TOP_PANEL_TIMEOUT_MS){ //göm top-panel om inga inputs gjort på en stund.
+        top_panel_mode = 0;
+    }
+
     //wi-fi-timeout. stänger av wi-fi om den stått i hemskärmen över 7.5 sekunder.
     if(screen_state == SCREEN_HOME && wifi_status != WIFI_SHUTDOWN){
-        if (wifi_timeout_milliseconds < wifi_timeout_time) {
+        if (wifi_timeout_milliseconds < wifi_timeout_time){
             wifi_timeout_milliseconds++;
-        } else if (wifi_timeout_milliseconds == wifi_timeout_time) {
+        }else{
+            top_panel_mode = 0;
             wifi_shutdown_request = 1;
             wifi_timeout_milliseconds++;
         }
@@ -305,22 +318,24 @@ void handle_incoming_uart_cmds(char *recieved_command){
         
         }else if(!strcmp(recieved_command, "b_notcharging"))
         {
-            battery_status = BATTERY_NOTCHARGING;
-        }else
+            battery_status = BATTERY_NOTCHARGING;     
+        }else if(cmd_is_valid_time_data(recieved_command))
         {
+
+            strcpy(time_string, recieved_command);
+        }else{
             if(wifi_status == WIFI_CONNECTED && mqtt_status == MQTT_CONNECTED){ //bryr sig bara om distansdata om wi-fi och mqtt är anslutet.
-                if(distance_data_is_valid(recieved_command))
-                {
-                    handle_distance_data(recieved_command); //
+                if(cmd_is_valid_distance_data(recieved_command)){
+                    handle_distance_data(recieved_command);
                 }
             }      
         }
-        oled_alert(1000, "cmd: %s", recieved_command); //debug: skriver ut kommandot. i 2500 millisekunder. obs: kan orsaka lagg. bara debug.
+        //oled_alert(750, "cmd: %s", recieved_command); //debug: skriver ut kommandot. i 750 millisekunder. obs: kan orsaka lagg. bara debug.
     }
 }
 
 //kolla att formatet är: 0,255\0 eller 1,255\0 eller 2,255\0
-uint8_t distance_data_is_valid(char *recieved_command){
+uint8_t cmd_is_valid_distance_data(char *recieved_command){
 
     unsigned char c = recieved_command[0];
 
@@ -341,6 +356,17 @@ uint8_t distance_data_is_valid(char *recieved_command){
 
     }
     return 0; //för lång sträng.
+}
+
+//kolla att formatet är: "t24:00\0"
+uint8_t cmd_is_valid_time_data(char *recieved_command){
+    if(recieved_command[0] != 't') return 0; //ogiltig: första tecknet ska vara t.
+    if (!isdigit(recieved_command[1]) || !isdigit(recieved_command[2])) return 0; // "24"
+    if (recieved_command[3] != ':') return 0; // ':'
+    if (!isdigit(recieved_command[4]) || !isdigit(recieved_command[5])) return 0; // "00"
+    if(recieved_command[6] != '\0') return 0;
+
+    return 1; //för lång sträng.
 }
 
 //gör om distansdatan (sträng) till ett bilnummer och distansvärde för denna bil. sparas i globala variabler (argumenten).
@@ -415,7 +441,6 @@ int main(void){
     uint8_t animation_dir = IDLE;
 
     uint8_t adc_debug_mode = ADC_NO_DEBUG;
-    uint8_t top_panel_mode = 1;
     uint8_t wifi_optn = 1;
 
     uint8_t joystick_input_x = IDLE;
@@ -425,9 +450,12 @@ int main(void){
 
     uint8_t display_update_request_copy = 0;
 
-    wdt_enable(WDTO_2S);
+    wdt_enable(WDTO_2S); //aktivera watchdog
+    _delay_ms(50);
+    wifi_connect_request = 1; //försök ansluta till wi-fi direkt. 
 
-    //rita välkomstskärm.
+    //inför: rita välkomstskärm.
+    
 
     while(1){
         wdt_reset(); //watchdog.
@@ -464,7 +492,7 @@ int main(void){
                     break;
 
                 case SCREEN_OPTNS: //inställningar
-                    handle_optns_selection(joystick_input_x, joystick_input_y, &optn_selection, &adc_debug_mode, &top_panel_mode, &wifi_optn);
+                    handle_optns_selection(joystick_input_x, joystick_input_y, &optn_selection, &adc_debug_mode, &wifi_optn);
                     joystick_input_x_buffer = IDLE; //nollställ så inte gammal input påverkar när man går tillbaks till hemskärm.
                     break;
 
@@ -492,7 +520,7 @@ int main(void){
 
             //uppdaterar och ritar upp skärmen med nya informationen från tillståndsmaskinen och anropen.
             if(display_update_request_copy){
-                oled_draw_screen(&u8g2, recieved_command, optn_selection, car_selection, home_frame, adc_debug_mode, top_panel_mode, wifi_optn);
+                oled_draw_screen(&u8g2, recieved_command, optn_selection, car_selection, home_frame, adc_debug_mode, wifi_optn);
                 display_update_request_copy = 0;
             }
             handle_outgoing_uart_cmds(); //väntar också på adc-värden innan den skickar något utgående uart-cmd.
@@ -500,6 +528,9 @@ int main(void){
 
         //fjärkontrollen användes, nollställ inaktivitets-räknaren.
         if (ANY_INPUTS_WERE_MADE) {
+
+            top_panel_mode = 1; //visa topp-panelen igen.
+
             ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
                 inactivity_ms = 0;
             }

@@ -11,8 +11,7 @@ extern volatile uint8_t adc_ready;
 extern volatile uint16_t raw_adc_value_x;
 extern volatile uint16_t raw_adc_value_y;
 extern volatile uint16_t raw_adc_value_bazooka;
-
-// Extern: Vi deklarerar den bara, vi skapar inget minnesutrymme.
+// extern: deklarerar den bara, skapar inget minnesutrymme.
 
 void adc_init(void);
 void adc_start_conversion(void);
