@@ -344,7 +344,7 @@ int main(void){
     while(1){
         wdt_reset(); //watchdog.
 
-        handle_incoming_uart_cmds(recieved_command);
+        handle_incoming_uart_cmds(recieved_command); //hanterar inkommande uart-kommandon.
 
         if(adc_ready == 1){ //gör bara tunga grejer när adc är redo. ger snabb adc-respons, vilket är viktigt för systemet.
 
@@ -359,7 +359,7 @@ int main(void){
             joystick_input_y = get_joystick_direction_y_rising_edge();
 
             if(joystick_input_x != IDLE){
-                joystick_input_x_buffer = joystick_input_x; //sparar ner och nollställer bara när displayen reagerat på den. så den koms ihåg ifall den displayen inte reagerat på den ännu.
+                joystick_input_x_buffer = joystick_input_x; //sparar ner och nollställer bara när displayen reagerat på den. så den koms ihåg ifall displayen inte reagerat på den ännu.
             }
             
             //knapptryck som styr menyval.
@@ -368,19 +368,19 @@ int main(void){
             //vad skärmen ska göra vid nuvarande tillstånd.
             switch(screen_state)
             {
-                case SCREEN_HOME:
+                case SCREEN_HOME: //hemskärm
                     send_adc_values_request = 0;
                     if(display_update_request_copy){ //måste anropas samma frekvens som displayen.
                         handle_home_icons_animations(&joystick_input_x_buffer, &screen_selection, &home_frame, &animation_dir);
                     }
                     break;
 
-                case SCREEN_OPTNS:
+                case SCREEN_OPTNS: //inställningar
                     handle_optns_selection(joystick_input_x, joystick_input_y, &optn_selection, &adc_debug_mode, &top_panel_mode, &wifi_optn);
                     joystick_input_x_buffer = IDLE; //nollställ så inte gammal input påverkar när man går tillbaks till hemskärm.
                     break;
 
-                case SCREEN_RACE:
+                case SCREEN_RACE: //fjärrkontroll-läge
                     if(display_update_request_copy)
                     {
                         send_adc_values_request = 1; //skicka joystick-värdena med samma frekvens som displayen, för att högfrekvent spam.
@@ -389,7 +389,7 @@ int main(void){
                     joystick_input_x_buffer = IDLE; //nollställ så inte gammal input påverkar när man går tillbaks till hemskärm.
                     break;
 
-                case SCREEN_CAR_SELECT:
+                case SCREEN_CAR_SELECT: //val av bil-skärm
                     handle_car_selection(joystick_input_x, &car_selection);
 
                     joystick_input_x_buffer = IDLE; //nollställ så inte gammal input påverkar när man går tillbaks till hemskärm.
