@@ -430,24 +430,25 @@ void split_adc_string_into_4_strings(char four_strings[4][6]){
 }
 
 void handle_wifi(uint32_t current_time) {
-    static uint8_t prev_wifi_connected = 0;
+    static uint8_t previous_wifi_state = 0;
 
     if (wifi_shutdown_request){
         wifi_shutdown();
-        prev_wifi_connected = 0;
+        previous_wifi_state = 0;
     }else if (wifi_disconnect_request){
         wifi_disconnect();
-        prev_wifi_connected = 0;
+        previous_wifi_state = 0;
     }else if (wifi_connect_request){
         wifi_connect(current_time);
-        prev_wifi_connected = WIFI_CONNECTED;
+        previous_wifi_state = WIFI_CONNECTED;
     }else{
-        uint8_t now_wifi_connected = (WiFi.status() == WL_CONNECTED);
+        //här hanteras tappad wifi-anslutning.
+        uint8_t wifi_state = (WiFi.status() == WL_CONNECTED);
 
-        if (prev_wifi_connected && !now_wifi_connected){ //om den tidigare var ansluten men nu tappade wifi: uppdatera avr om statusen.
+        if (previous_wifi_state && !wifi_state){ //om den tidigare var ansluten men nu tappade wifi: uppdatera avr om statusen.
             Serial2.printf("wifi_nok%c", '\0');
-            Serial.println("WiFi tappades");
+            Serial.println("WiFi tappades!");
         }
-        prev_wifi_connected = now_wifi_connected;
+        previous_wifi_state = wifi_state;
     }
 }
